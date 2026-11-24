@@ -3,12 +3,13 @@ import { dialogueStyles } from './dialogueStyles.mjs';
 import { MONET_GLOW_TAIL, MONET_SCROLL_EASE, MONET_SCROLL_MS, monetCueDuration, monetHistory, monetSentenceGlow, monetType } from './monetType.mjs';
 import { mountMonetSpectrum } from './monetSpectrum.mjs';
 import { mountSettingsPanel } from './settingsPanel.mjs';
+import { createMonetPortrait } from './monetPortrait.mjs';
 
 // 独立歌词动画：沿用莫奈文字层次，只显示已经开始的整句对白。
 const clamp01 = value => Math.max(0, Math.min(1, value));
 const REVIEW_IDLE_MS = 1800;
 
-function mountDialogue(folium, container, ctx) {
+function mountDialogue(folium, container, ctx, portraitImage) {
     const timeline = buildTimeline(ctx.lines);
     const { cues, boundaries } = timeline;
     const timeNow = () => ctx.staticMode && ctx.staticLineIndex !== null
@@ -60,6 +61,13 @@ function mountDialogue(folium, container, ctx) {
     const coverBox = document.createElement('div');
     coverBox.className = 'dialogue-cover-box';
     coverBox.append(coverFrame);
+    const hanger = document.createElement('button');
+    hanger.type = 'button';
+    hanger.className = 'dialogue-cover-hanger';
+    hanger.hidden = true;
+    hanger.setAttribute('aria-pressed', 'false');
+    hanger.setAttribute('aria-label', folium.i18n.text('portraitDrag'));
+    coverBox.append(hanger);
     const coverColumn = document.createElement('div');
     coverColumn.className = 'dialogue-cover-column';
     coverColumn.hidden = true;
@@ -104,7 +112,6 @@ function mountDialogue(folium, container, ctx) {
     let movement;
     let offset = 0;
     let glowRows = [];
-    let glowStrength = 0;
     let inactiveScale = 0.72;
     let theme;
     let scale;
@@ -112,6 +119,11 @@ function mountDialogue(folium, container, ctx) {
     let subtitleMode;
     let subtitleTheme;
     let coverStyle;
+    let wordColors;
+    let editing = false;
+    let drag;
+    let draftOffset;
+    let moved;
     let mirrored;
     let audioStyle;
     let reduced = false;
@@ -119,6 +131,63 @@ function mountDialogue(folium, container, ctx) {
     let coverUrl;
     let touchY;
     let wheelDistance = 0;
+
+    const placePortrait = () => {
+        const offset = editing ? draftOffset : portraitImage.getOffset();
+        coverBox.style.translate = `${mirrored ? -offset : offset}px`;
+        poster.style.setProperty('--dialogue-portrait-inset', `${-offset}px`);
+    };
+    const setEditing = next => {
+        editing = next;
+        hanger.setAttribute('aria-pressed', String(editing));
+        hanger.setAttribute('aria-label', folium.i18n.text(editing ? 'portraitDragSave' : 'portraitDrag'));
+    };
+    hanger.addEventListener('click', () => {
+        if (moved) return;
+        if (editing) {
+            setEditing(false);
+            void portraitImage.move(draftOffset).catch(error => {
+                console.warn('[Dialogue] Cannot save portrait position', error);
+                if (!signal.aborted) {
+                    placePortrait();
+                    folium.ui.toast(folium.i18n.text('portraitError'), { type: 'error' });
+                }
+            });
+            return;
+        }
+        draftOffset = portraitImage.getOffset();
+        setEditing(true);
+    }, { signal });
+    hanger.addEventListener('pointerdown', event => {
+        moved = false;
+        if (!editing || event.button !== 0) return;
+        drag = { pointer: event.pointerId, x: event.clientX, offset: draftOffset };
+        hanger.setPointerCapture(event.pointerId);
+    }, { signal });
+    hanger.addEventListener('pointermove', event => {
+        if (!drag || drag.pointer !== event.pointerId) return;
+        const delta = event.clientX - drag.x;
+        if (!moved && Math.abs(delta) < 3) return;
+        moved = true;
+        draftOffset = Math.max(-150, Math.min(0, drag.offset + (mirrored ? -delta : delta)));
+        placePortrait();
+    }, { signal });
+    hanger.addEventListener('lostpointercapture', () => { drag = undefined; }, { signal });
+    hanger.addEventListener('keydown', event => {
+        moved = false;
+        if (event.key === ' ' || event.key === 'Enter') event.stopPropagation();
+        if (!editing || !['ArrowLeft', 'ArrowRight', 'Home', 'Escape'].includes(event.key)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (event.key === 'Escape') {
+            setEditing(false);
+            placePortrait();
+            return;
+        }
+        const direction = (event.key === 'ArrowLeft') === Boolean(mirrored) ? 5 : -5;
+        draftOffset = event.key === 'Home' ? 0 : Math.max(-150, Math.min(0, draftOffset + direction));
+        placePortrait();
+    }, { signal });
 
     const offsetTo = next => {
         if (offset === next && stack.style.transform) return;
@@ -164,7 +233,7 @@ function mountDialogue(folium, container, ctx) {
             const { startTime, endTime, isChorus } = row.line;
             const intensity = reduced || ctx.staticMode ? Number(time >= startTime && time < endTime)
                 : monetSentenceGlow(time, startTime, endTime);
-            const alpha = clamp01(intensity * (isChorus ? 1 : 0.88) * glowStrength);
+            const alpha = clamp01(intensity * (isChorus ? 1 : 0.88));
             if (alpha === row.glow) continue;
             row.glow = alpha;
             row.text.style.setProperty('--dialogue-glow-alpha', String(alpha));
@@ -183,7 +252,7 @@ function mountDialogue(folium, container, ctx) {
     };
 
     function render(time, animateCues = false) {
-        const tail = !reduced && !ctx.staticMode && glowStrength > 0 ? MONET_GLOW_TAIL : 0;
+        const tail = !reduced && !ctx.staticMode ? MONET_GLOW_TAIL : 0;
         const { started, anchor, indices, active } = visibleCues(timeline, time, review, tail);
         latest = started - 1;
         if (started > 0) viewport.setAttribute('data-dialogue-started', '');
@@ -227,12 +296,27 @@ function mountDialogue(folium, container, ctx) {
                 text.toggleAttribute('data-dialogue-chorus', Boolean(line.isChorus));
                 if (text instanceof HTMLButtonElement) text.type = 'button';
                 node.append(text);
-                row = { node, line, text, subtitle, subtitleMode: null, glow: 0, entrance: null };
+                row = { node, line, text, main, subtitle, subtitleMode: null, wordColors: undefined, glow: 0, entrance: null };
                 rows.set(index, row);
             }
             if (row.node !== sibling) stack.insertBefore(row.node, sibling);
             sibling = row.node.nextElementSibling;
             row.node.dataset.dialogueState = speaking ? 'active' : 'past';
+            const colors = speaking ? wordColors : undefined;
+            if (row.wordColors !== colors) {
+                row.wordColors = colors;
+                row.main.replaceChildren();
+                let end = 0;
+                if (colors?.length) for (const range of folium.lyrics.buildWordColorRanges(line.fullText, colors)) {
+                    if (range.startOffset > end) row.main.append(line.fullText.slice(end, range.startOffset));
+                    const span = document.createElement('span');
+                    span.style.color = range.color;
+                    span.textContent = line.fullText.slice(range.startOffset, range.endOffset);
+                    row.main.append(span);
+                    end = range.endOffset;
+                }
+                if (end < line.fullText.length) row.main.append(line.fullText.slice(end));
+            }
             if (row.subtitleMode !== subtitleMode) {
                 row.subtitleMode = subtitleMode;
                 const text = subtitleMode === 'none' ? '' : line[subtitleMode]?.trim()
@@ -260,7 +344,7 @@ function mountDialogue(folium, container, ctx) {
             row.text.style.setProperty('--dialogue-cue-opacity', String(tone.opacity));
             row.text.style.setProperty('--dialogue-cue-blur', `${tone.blur}px`);
             measures.push({ row, scale: tone.scale, height: 0 });
-            const canGlow = glowStrength > 0 && time < line.endTime + tail;
+            const canGlow = time < line.endTime + tail;
             if (canGlow) glowRows.push(row);
             if (!canGlow && row.glow > 0) {
                 row.glow = 0;
@@ -387,6 +471,12 @@ function mountDialogue(folium, container, ctx) {
     const showCover = () => {
         cover.hidden = !coverUrl || !cover.complete || cover.naturalWidth === 0;
     };
+    const failedCovers = new Set();
+
+    const readRenderScale = settings => {
+        if (ctx.isPreview || !liveWindow) return 1;
+        return settings.renderScale === 'global' ? folium.visualizer.getRenderQuality().scale : Number(settings.renderScale);
+    };
 
     const syncDisplay = () => {
         const nextTheme = ctx.getTheme();
@@ -394,28 +484,45 @@ function mountDialogue(folium, container, ctx) {
         const nextSubtitleTheme = ctx.getSubtitleTheme();
         const nextSubtitleMode = display.hideTranslationSubtitle ? 'none' : display.subtitleContentMode;
         const settings = ctx.getSettings();
-        const nextReduced = mediaMotion.matches || nextTheme.animationIntensity === 'calm' || settings.reduceMotion === true;
+        const nextReduced = mediaMotion.matches || nextTheme.animationIntensity === 'calm';
         const firstDisplay = paused === undefined;
-        const nextGlow = Number(settings.glow ?? 100) / 100;
+        const nextWordColors = settings.keywordColoring ? nextTheme.wordColors : undefined;
         const nextPaused = ctx.isPaused();
         const pauseChanged = paused !== nextPaused;
         paused = nextPaused;
         const relayout = theme !== nextTheme || scale !== settings.fontScale || subtitleScale !== display.subtitleFontScale
             || subtitleTheme !== nextSubtitleTheme || subtitleMode !== nextSubtitleMode || reduced !== nextReduced
-            || glowStrength !== nextGlow || coverStyle !== settings.cover || mirrored !== settings.mirror || root.hidden;
+            || wordColors !== nextWordColors || coverStyle !== settings.cover || mirrored !== settings.mirror || root.hidden;
         const audioChanged = audioStyle !== settings.audio;
         audioStyle = settings.audio;
         coverStyle = settings.cover;
         coverColumn.hidden = coverStyle === 'none';
+        const hangerVisibility = settings.hangerVisibility;
+        hanger.hidden = !interactive || coverColumn.hidden || hangerVisibility === 'hidden';
+        coverBox.dataset.hanger = hangerVisibility;
+        if (hanger.hidden && editing) setEditing(false);
         poster.dataset.dialogueCover = coverStyle;
         mirrored = settings.mirror;
         poster.toggleAttribute('data-dialogue-mirror', mirrored);
+        placePortrait();
+        const descriptionHidden = settings.descriptionVisibility === 'hidden';
+        const descriptionLabel = settings.customDescription.trim() || nextTheme.description?.trim() || nextTheme.name;
+        const descriptionChanged = descriptionText.textContent !== descriptionLabel || description.hidden !== descriptionHidden;
+        description.hidden = descriptionHidden;
+        description.dataset.visibility = settings.descriptionVisibility;
+        if (descriptionText.textContent !== descriptionLabel) descriptionText.textContent = descriptionLabel;
         root.hidden = !display.showText;
         spectrumCanvas.hidden = root.hidden || audioStyle === 'none';
         const motion = liveWindow && !nextReduced && !ctx.staticMode && !paused && !root.hidden;
         root.toggleAttribute('data-dialogue-motion', motion);
         if (firstDisplay || !motion) root.toggleAttribute('data-dialogue-poster-motion', firstDisplay && motion);
-        const nextCover = ctx.getCoverUrl();
+        const songCover = ctx.getCoverUrl();
+        const customCover = portraitImage.get()?.url;
+        const prefersCustom = settings.portraitSource === 'custom';
+        const primary = prefersCustom ? customCover : songCover;
+        const secondary = prefersCustom ? songCover : customCover;
+        const nextCover = primary && !failedCovers.has(primary) ? primary
+            : secondary && !failedCovers.has(secondary) ? secondary : null;
         const coverChanged = coverUrl !== nextCover;
         if (coverChanged) {
             coverUrl = nextCover;
@@ -423,7 +530,7 @@ function mountDialogue(folium, container, ctx) {
             if (!coverUrl) cover.removeAttribute('src');
         }
         showCover();
-        spectrum?.sync(spectrumCanvas.hidden ? 'none' : audioStyle, nextTheme.primaryColor, motion && !ctx.isPreview, audioChanged);
+        spectrum?.sync(spectrumCanvas.hidden ? 'none' : audioStyle, nextTheme.primaryColor, motion && !ctx.isPreview, readRenderScale(settings), audioChanged);
         if (relayout) {
             theme = nextTheme;
             scale = settings.fontScale;
@@ -431,9 +538,7 @@ function mountDialogue(folium, container, ctx) {
             subtitleMode = nextSubtitleMode;
             subtitleTheme = nextSubtitleTheme;
             reduced = nextReduced;
-            glowStrength = nextGlow;
-            root.style.setProperty('--dialogue-glow-size', String(Math.sqrt(glowStrength)));
-            descriptionText.textContent = theme.description?.trim() || theme.name;
+            wordColors = nextWordColors;
             root.style.fontFamily = folium.theme.resolveFontStack(theme);
             root.style.fontWeight = String(folium.theme.resolveFontWeight(theme, 400));
             root.style.setProperty('--dialogue-lyric-weight', String(folium.theme.resolveFontWeight(theme, 600)));
@@ -453,25 +558,33 @@ function mountDialogue(folium, container, ctx) {
                 row.entrance = null;
             }
         }
-        update(timeNow(), relayout || pauseChanged);
+        update(timeNow(), relayout || pauseChanged || descriptionChanged);
     };
 
     const remeasure = () => {
         applyTypeSize();
-        spectrum?.sync(spectrumCanvas.hidden ? 'none' : audioStyle, theme.primaryColor, root.hasAttribute('data-dialogue-motion') && !ctx.isPreview, true);
+        spectrum?.sync(spectrumCanvas.hidden ? 'none' : audioStyle, theme.primaryColor, root.hasAttribute('data-dialogue-motion') && !ctx.isPreview, readRenderScale(ctx.getSettings()), true);
         update(timeNow(), true);
     };
 
-    for (const event of ['load', 'error']) cover.addEventListener(event, showCover, { signal });
+    cover.addEventListener('load', showCover, { signal });
+    cover.addEventListener('error', () => {
+        failedCovers.add(coverUrl);
+        syncDisplay();
+    }, { signal });
     syncDisplay();
     mediaMotion.addEventListener('change', syncDisplay, { signal });
     ctx.onChange(syncDisplay);
+    const unsubscribePortrait = portraitImage.subscribe(syncDisplay);
+    const unsubscribeQuality = folium.events.on('visualizer.renderQualityChanged', syncDisplay);
     ctx.onResize(remeasure);
     document.fonts.addEventListener('loadingdone', remeasure, { signal });
     if (!ctx.staticMode) ctx.onLyricTime(update);
     return () => {
         controller.abort();
         clearTimeout(idle);
+        unsubscribePortrait();
+        unsubscribeQuality();
         movement?.cancel();
         spectrum?.stop();
         for (const row of rows.values()) row.entrance?.cancel();
@@ -488,12 +601,19 @@ const audioStyles = [
     { value: 'line', label: { 'zh-CN': '线条', 'zh-TW': '線條', en: 'Line', in: 'Garis' } },
 ];
 
+const chromeVisibility = [
+    { value: 'auto', label: { 'zh-CN': '自动隐藏', 'zh-TW': '自動隱藏', en: 'Auto-hide', in: 'Sembunyi otomatis' } },
+    { value: 'always', label: { 'zh-CN': '常显', 'zh-TW': '常顯', en: 'Always', in: 'Selalu' } },
+    { value: 'hidden', label: { 'zh-CN': '隐藏', 'zh-TW': '隱藏', en: 'Hidden', in: 'Tersembunyi' } },
+];
+
 export default function activate(folium) {
+    const portraitImage = createMonetPortrait(folium);
     folium.registries.visualizers.register({
         id: 'subtitles',
         label: { 'zh-CN': '对白', 'zh-TW': '對白', en: 'Dialogue', in: 'Dialog' },
         hostLayers: { subtitles: false },
-        settingsPanel: mountSettingsPanel,
+        settingsPanel: (container, ctx) => mountSettingsPanel(container, ctx, folium, portraitImage),
         settings: [
             { key: 'fontScale', type: 'number', min: .7, max: 1.5, step: .05, defaultValue: 1.2,
                 label: { 'zh-CN': '字体缩放', 'zh-TW': '字體縮放', en: 'Font scale', in: 'Skala huruf' } },
@@ -509,16 +629,28 @@ export default function activate(folium) {
                     ...audioStyles,
                     { value: 'none', label: { 'zh-CN': '隐藏', 'zh-TW': '隱藏', en: 'Hidden', in: 'Sembunyikan' } },
                 ] },
-            { key: 'glow', type: 'number', min: 0, max: 200, step: 5, defaultValue: 100,
-                label: { 'zh-CN': '发光强度', 'zh-TW': '發光強度', en: 'Glow strength', in: 'Intensitas cahaya' } },
-            { key: 'reduceMotion', type: 'boolean', defaultValue: false,
-                label: { 'zh-CN': '减少动效', 'zh-TW': '減少動效', en: 'Reduce motion', in: 'Kurangi animasi' } },
+            { key: 'keywordColoring', type: 'boolean', defaultValue: true,
+                label: { 'zh-CN': '关键字着色', 'zh-TW': '關鍵字著色', en: 'Keyword coloring', in: 'Warna kata kunci' } },
+            { key: 'descriptionVisibility', type: 'select', defaultValue: 'auto', options: chromeVisibility,
+                label: { 'zh-CN': '歌曲描述', 'zh-TW': '歌曲描述', en: 'Song description', in: 'Deskripsi lagu' } },
+            { key: 'customDescription', type: 'text', defaultValue: '',
+                label: { 'zh-CN': '自定义描述', 'zh-TW': '自訂描述', en: 'Custom description', in: 'Deskripsi kustom' } },
+            { key: 'portraitSource', type: 'select', defaultValue: 'cover', options: [
+                { value: 'cover', label: { 'zh-CN': '封面', 'zh-TW': '封面', en: 'Cover', in: 'Sampul' } },
+                { value: 'custom', label: { 'zh-CN': '自定义图片', 'zh-TW': '自訂圖片', en: 'Custom image', in: 'Gambar kustom' } },
+            ], label: { 'zh-CN': '肖像来源', 'zh-TW': '肖像來源', en: 'Portrait source', in: 'Sumber potret' } },
+            { key: 'hangerVisibility', type: 'select', defaultValue: 'auto', options: chromeVisibility,
+                label: { 'zh-CN': '拖拽调整按钮', 'zh-TW': '拖曳調整按鈕', en: 'Drag handle', in: 'Tombol geser' } },
+            { key: 'renderScale', type: 'select', defaultValue: 'global', options: [
+                { value: 'global', label: { 'zh-CN': '跟随全局', 'zh-TW': '跟隨全域', en: 'Follow global', in: 'Ikuti global' } },
+                ...[0.5, 0.75, 1, 1.5, 2].map(value => ({ value: String(value), label: { en: `${value}×` } })),
+            ], label: { 'zh-CN': '歌词画布分辨率', 'zh-TW': '歌詞畫布解析度', en: 'Lyric canvas resolution', in: 'Resolusi kanvas lirik' } },
             // Keep `none` in the existing keys for old installs and imported configurations.
             { key: 'lastCoverShape', type: 'select', defaultValue: 'square', options: coverShapes,
                 label: { 'zh-CN': '上次的封面形状', 'zh-TW': '上次的封面形狀', en: 'Last cover shape', in: 'Bentuk sampul terakhir' } },
             { key: 'lastAudioStyle', type: 'select', defaultValue: 'bar', options: audioStyles,
                 label: { 'zh-CN': '上次的频谱样式', 'zh-TW': '上次的頻譜樣式', en: 'Last spectrum style', in: 'Gaya spektrum terakhir' } },
         ],
-        mount: (container, ctx) => mountDialogue(folium, container, ctx),
+        mount: (container, ctx) => mountDialogue(folium, container, ctx, portraitImage),
     });
 }

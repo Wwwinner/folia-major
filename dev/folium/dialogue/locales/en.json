@@ -2,5 +2,8 @@
     "region": "Dialogue subtitles",
     "waiting": "Waiting for dialogue",
     "empty": "No subtitles",
-    "back": "Back to current dialogue"
+    "back": "Back to current dialogue",
+    "portraitDrag": "Click to adjust the portrait position, then click again to save.",
+    "portraitDragSave": "Drag to adjust, click to save. Press Home to reset the position.",
+    "portraitError": "Could not save the portrait or its position."
 }

@@ -21,6 +21,21 @@ const styles = `
     .dialogue-settings-row[data-slider], .dialogue-settings-row[data-tiles] { flex-wrap: wrap; }
     .dialogue-settings-row[data-slider] { padding-bottom: 16px; }
     .dialogue-settings-row output { color: var(--muted); font-variant-numeric: tabular-nums; }
+    .dialogue-settings-row[data-text], .dialogue-settings-row[data-upload] { flex-wrap: wrap; }
+    .dialogue-settings-row input[type=text] {
+        flex-basis: 100%; min-width: 0; max-width: 260px; height: 32px; padding: 0 10px; border: 0; border-radius: 8px;
+        color: var(--text); background: var(--st-fill, var(--line)); font: inherit;
+    }
+    .dialogue-settings-row input[type=text]::placeholder { color: var(--muted); }
+    .dialogue-settings-row button:disabled { opacity: .4; cursor: not-allowed; }
+    .dialogue-file-name { flex-basis: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+    .dialogue-file-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+    .dialogue-file-actions button { display: inline-flex; align-items: center; gap: 5px; padding: 6px 10px; border-radius: 8px; background: var(--st-fill, var(--line)); }
+    .dialogue-resolution { flex-wrap: wrap; }
+    .dialogue-resolution details { margin-left: auto; max-width: 100%; }
+    .dialogue-resolution summary { cursor: pointer; padding: 5px 10px; border-radius: 8px; background: var(--st-fill, var(--line)); }
+    .dialogue-resolution details button { display: block; width: 100%; padding: 4px 10px; text-align: start; border-radius: 6px; }
+    .dialogue-resolution details button:hover, .dialogue-resolution button[aria-pressed=true] { background: var(--st-fill, var(--line)); }
     .dialogue-settings-row input[type=range] { appearance: none; width: 100%; height: 18px; margin: 0; background: transparent; cursor: pointer; }
     .dialogue-settings-row input[type=range]::-webkit-slider-runnable-track {
         height: 4px; border-radius: 999px; background: linear-gradient(to right, var(--accent) var(--value), var(--track) var(--value));
@@ -63,13 +78,18 @@ const groupLabels = {
     off: { 'zh-CN': '关闭', 'zh-TW': '關閉', en: 'Off', in: 'Nonaktif' },
     audio: { 'zh-CN': '频谱样式', 'zh-TW': '頻譜樣式', en: 'Spectrum style', in: 'Gaya spektrum' },
     audioEnabled: { 'zh-CN': '音频图案', 'zh-TW': '音訊圖案', en: 'Audio visualization', in: 'Visualisasi audio' },
+    customPortrait: { 'zh-CN': '自定义图片', 'zh-TW': '自訂圖片', en: 'Custom image', in: 'Gambar kustom' },
+    upload: { 'zh-CN': '上传肖像图', 'zh-TW': '上傳肖像圖', en: 'Upload portrait', in: 'Unggah potret' },
+    clear: { 'zh-CN': '清空肖像图', 'zh-TW': '清空肖像圖', en: 'Clear portrait', in: 'Hapus potret' },
+    descriptionPlaceholder: { 'zh-CN': '留空显示原来的描述', 'zh-TW': '留空顯示原來的描述', en: 'Leave blank for the original description', in: 'Kosongkan untuk deskripsi asli' },
+    render: { 'zh-CN': '渲染', 'zh-TW': '算繪', en: 'Rendering', in: 'Render' },
 };
 const picturePaths = {
     bar: 'M14 30V22M22 30V14M30 30V19M38 30V10M46 30V17M54 30V24',
     line: 'M10 26L18 21L26 24L34 12L42 19L50 15L56 23',
 };
 
-export function mountSettingsPanel(container, ctx) {
+export function mountSettingsPanel(container, ctx, folium, portraitImage) {
     const { settings } = ctx;
     const local = labels => labels[ctx.locale] ?? labels[ctx.locale.split('-')[0]] ?? labels.en;
     const fields = Object.fromEntries(settings.schema.map(field => [field.key, field]));
@@ -162,6 +182,7 @@ export function mountSettingsPanel(container, ctx) {
                 button.prepend(image);
             }
             button.addEventListener('click', () => choose(option.value), { signal });
+            if (option.disabled) sync.push(() => { button.disabled = option.disabled(); });
             buttons.append(button);
             sync.push(values => {
                 const checked = selected(values) === option.value;
@@ -188,24 +209,78 @@ export function mountSettingsPanel(container, ctx) {
     const lyrics = group('lyrics');
     slider(lyrics, fields.fontScale, 'x');
     toggle(lyrics, fields.mirror.label, values => values.mirror, () => settings.set({ mirror: !settings.get().mirror }));
-    slider(lyrics, fields.glow, '%');
-    toggle(lyrics, fields.reduceMotion.label, values => values.reduceMotion, () => settings.set({ reduceMotion: !settings.get().reduceMotion }));
+    toggle(lyrics, fields.keywordColoring.label, values => values.keywordColoring, () => settings.set({ keywordColoring: !settings.get().keywordColoring }));
+    choices(lyrics, fields.descriptionVisibility.label, fields.descriptionVisibility.options,
+        values => values.descriptionVisibility, value => settings.set({ descriptionVisibility: value }));
+    const description = row(lyrics, fields.customDescription.label, 'text');
+    description.setAttribute('data-sub', '');
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.maxLength = 120;
+    input.placeholder = local(groupLabels.descriptionPlaceholder);
+    input.setAttribute('aria-label', local(fields.customDescription.label));
+    input.addEventListener('input', () => settings.set({ customDescription: input.value }), { signal });
+    description.append(input);
+    sync.push(values => {
+        description.hidden = values.descriptionVisibility === 'hidden';
+        if (input.value !== values.customDescription) input.value = values.customDescription;
+    });
 
     const portrait = group('portrait');
     const coverEnabled = values => values.cover !== 'none';
-    const source = choices(portrait, groupLabels.portraitSource, [{ value: 'cover', label: groupLabels.cover }, { value: 'none', label: groupLabels.off }],
-        values => coverEnabled(values) ? 'cover' : 'none', value => {
-            const values = settings.get();
-            if (value === 'cover' && !coverEnabled(values)) settings.set({ cover: values.lastCoverShape });
-            if (value === 'none' && coverEnabled(values)) settings.set({ cover: 'none', lastCoverShape: values.cover });
-        });
+    const source = choices(portrait, groupLabels.portraitSource, [
+        { value: 'cover', label: groupLabels.cover },
+        { value: 'custom', label: groupLabels.customPortrait, disabled: () => !portraitImage.get() },
+        { value: 'none', label: groupLabels.off },
+    ], values => coverEnabled(values) ? values.portraitSource : 'none', value => {
+        const values = settings.get();
+        if (value === 'none' && coverEnabled(values)) settings.set({ cover: 'none', lastCoverShape: values.cover });
+        if (value !== 'none') settings.set({ cover: coverEnabled(values) ? values.cover : values.lastCoverShape, portraitSource: value });
+    });
+    const fileRow = row(portrait, groupLabels.upload, 'upload');
+    const fileName = document.createElement('span');
+    fileName.className = 'dialogue-file-name';
+    const fileActions = document.createElement('div');
+    fileActions.className = 'dialogue-file-actions';
+    let fileBusy = false;
+    for (const [label, icon, action] of [['upload', 'image-plus', 'pick'], ['clear', 'trash-2', 'clear']]) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = local(groupLabels[label]);
+        void folium.ui.icon(icon, { size: 14 }).then(image => { if (image && !signal.aborted) button.prepend(image); });
+        button.addEventListener('click', async () => {
+            fileBusy = true;
+            refresh();
+            try {
+                const changed = await portraitImage[action]();
+                if (action === 'pick' && changed) {
+                    const values = settings.get();
+                    settings.set({ portraitSource: 'custom', cover: coverEnabled(values) ? values.cover : values.lastCoverShape });
+                }
+                if (action === 'clear') settings.set({ portraitSource: 'cover' });
+            } catch (error) {
+                console.warn('[Dialogue] Cannot change portrait', error);
+                if (!signal.aborted) folium.ui.toast(folium.i18n.text('portraitError'), { type: 'error' });
+            } finally {
+                fileBusy = false;
+                if (!signal.aborted) refresh();
+            }
+        }, { signal });
+        sync.push(() => { button.disabled = fileBusy || (action === 'clear' && !portraitImage.get()); });
+        fileActions.append(button);
+    }
+    sync.push(() => { fileName.textContent = portraitImage.get()?.name ?? '-'; });
+    fileRow.append(fileName, fileActions);
     const shapes = choices(portrait, fields.cover.label, fields.cover.options.filter(option => option.value !== 'none').reverse(),
         values => values.cover, cover => settings.set({ cover }), true);
+    const hanger = choices(portrait, fields.hangerVisibility.label, fields.hangerVisibility.options,
+        values => values.hangerVisibility, value => settings.set({ hangerVisibility: value }));
     sync.push(values => {
         const label = local(values.mirror ? groupLabels.mirroredPortraitSource : groupLabels.portraitSource);
         source.firstElementChild.textContent = label;
         source.lastElementChild.setAttribute('aria-label', label);
         shapes.hidden = !coverEnabled(values);
+        hanger.hidden = shapes.hidden;
     });
 
     const audio = group('audio');
@@ -218,6 +293,40 @@ export function mountSettingsPanel(container, ctx) {
         values => values.audio, value => settings.set({ audio: value }), true);
     spectra.setAttribute('data-sub', '');
     sync.push(values => { spectra.hidden = !audioEnabled(values); });
+
+    const render = group('render');
+    const resolution = row(render, fields.renderScale.label, 'resolution');
+    resolution.classList.add('dialogue-resolution');
+    const menu = document.createElement('details');
+    const summary = document.createElement('summary');
+    menu.append(summary);
+    for (const option of fields.renderScale.options) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = local(option.label);
+        button.addEventListener('click', () => {
+            settings.set({ renderScale: option.value });
+            menu.open = false;
+            summary.focus();
+        }, { signal });
+        sync.push(values => {
+            const selected = values.renderScale === option.value;
+            button.setAttribute('aria-pressed', String(selected));
+            if (selected) {
+                summary.textContent = button.textContent;
+                summary.setAttribute('aria-label', `${local(fields.renderScale.label)}: ${button.textContent}`);
+            }
+        });
+        menu.append(button);
+    }
+    menu.addEventListener('focusout', event => { if (!menu.contains(event.relatedTarget)) menu.open = false; }, { signal });
+    menu.addEventListener('keydown', event => {
+        if (event.key !== 'Escape' || !menu.open) return;
+        event.stopPropagation();
+        menu.open = false;
+        summary.focus();
+    }, { signal });
+    resolution.append(menu);
 
     // Outside the shadow root, the host sees the mount rather than the focused button or slider.
     panel.addEventListener('keydown', event => {
@@ -233,10 +342,12 @@ export function mountSettingsPanel(container, ctx) {
         for (const update of sync) update(values);
     };
     const unsubscribe = settings.onChange(refresh);
+    const unsubscribePortrait = portraitImage.subscribe(refresh);
     refresh();
     return () => {
         controller.abort();
         unsubscribe();
+        unsubscribePortrait();
         panel.remove();
         style.remove();
     };

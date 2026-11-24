@@ -2,10 +2,10 @@
     "folium": 2,
     "id": "dialogue",
     "name": "对白",
-    "version": "1.3.1",
+    "version": "1.4.0",
     "author": "Folia",
     "description": "对齐新版内置莫奈的排版、封面和频谱，保留整句高亮与重叠对白。",
     "client": "client.mjs",
     "locales": "locales",
-    "permissions": ["playback.control"]
+    "permissions": ["playback.control", "filesystem.data"]
 }

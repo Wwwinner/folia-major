@@ -2,5 +2,8 @@
     "region": "Takarir dialog",
     "waiting": "Menunggu dialog dimulai",
     "empty": "Tidak ada takarir",
-    "back": "Kembali ke dialog saat ini"
+    "back": "Kembali ke dialog saat ini",
+    "portraitDrag": "Klik untuk mengatur posisi potret, lalu klik lagi untuk menyimpan.",
+    "portraitDragSave": "Geser untuk mengatur, klik untuk menyimpan. Tekan Home untuk mengatur ulang posisi.",
+    "portraitError": "Gagal menyimpan potret atau posisinya."
 }

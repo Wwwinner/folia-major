@@ -17,6 +17,7 @@ export function mountMonetSpectrum(canvas, ctx) {
     let color;
     let mode;
     let gradient;
+    let scale;
     let fill;
 
     function draw(now) {
@@ -86,19 +87,21 @@ export function mountMonetSpectrum(canvas, ctx) {
     };
 
     return {
-        sync(nextMode, nextColor, active, changed = false) {
+        sync(nextMode, nextColor, active, nextScale, changed = false) {
             if (nextMode === 'none') {
                 stop();
                 return;
             }
-            if (changed || color !== nextColor || !gradient) {
+            if (changed || color !== nextColor || scale !== nextScale || !gradient) {
                 width = canvas.clientWidth;
                 height = canvas.clientHeight;
                 if (!width || !height) {
                     stop();
                     return;
                 }
-                const ratio = devicePixelRatio;
+                scale = nextScale;
+                const base = devicePixelRatio;
+                const ratio = scale > 1 ? Math.max(base, Math.min(base * scale, 3)) : base * scale;
                 canvas.width = Math.round(width * ratio);
                 canvas.height = Math.round(height * ratio);
                 ink.setTransform(ratio, 0, 0, ratio, 0, 0);
