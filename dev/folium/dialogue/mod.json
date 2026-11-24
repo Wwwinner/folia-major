@@ -2,9 +2,9 @@
     "folium": 2,
     "id": "dialogue",
     "name": "对白",
-    "version": "1.2.0",
+    "version": "1.3.0",
     "author": "Folia",
-    "description": "莫奈式封面与曲目信息，配合整句高亮和重叠对白。",
+    "description": "对齐新版内置莫奈的排版、封面和频谱，保留整句高亮与重叠对白。",
     "client": "client.mjs",
     "locales": "locales",
     "permissions": ["playback.control"]

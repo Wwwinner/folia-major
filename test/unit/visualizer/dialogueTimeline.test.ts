@@ -39,13 +39,14 @@ describe('Dialogue cue window', () => {
 
 describe('Monet dialogue typography', () => {
     it('keeps the native desktop font and separates adjacent and distant history', () => {
-        const { font, inactiveScale } = monetType(1240, 1240, 1);
+        const { font, inactiveScale, subtitle } = monetType(1240, 1240, 1.2, 1);
         expect(font).toBeCloseTo(40.92);
+        expect(subtitle).toBeCloseTo(19.0464);
         expect(monetHistory(1, inactiveScale)).toEqual({ scale: 0.72, opacity: 0.52, blur: 1.1 });
         const distant = monetHistory(4, inactiveScale);
         expect(distant).toMatchObject({ scale: 0.68, opacity: 0.28 });
         expect(distant.blur).toBeCloseTo(3.2);
-        expect(monetType(530, 530, 1.25).font).toBeCloseTo(32.16);
+        expect(monetType(530, 530, 1.25, 1).font).toBeCloseTo(26.8);
     });
 
     it('brightens a short cue before it ends, then fades on the lyric clock', () => {
@@ -58,7 +59,7 @@ describe('Monet dialogue typography', () => {
 
     it('finishes a short dialogue entrance by the end of the cue', () => {
         expect(monetCueDuration(5, 5.16)).toBeCloseTo(.16);
-        expect(monetCueDuration(5, 9)).toBe(.48);
+        expect(monetCueDuration(5, 9)).toBe(.28);
         expect(monetCueDuration(5, 5)).toBe(0);
     });
 });

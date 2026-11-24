@@ -1,13 +1,25 @@
-// 字阶、间距和历史行取自宿主 Monet；句级双层光晕取自旧版 MonetSentenceText。
+// 排版与滚动基准：内置莫奈的 monetLyricsModel 和 monetRailLayout。
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 export const MONET_GLOW_TAIL = 0.6;
 
-export function monetType(viewportWidth, railWidth, fontScale) {
+// 与内置莫奈同一组 scroll spring；采样一次后交给浏览器插值，不在歌词时钟上逐帧写位置。
+const discriminant = Math.sqrt(28 ** 2 - 4 * 0.82 * 142);
+const slow = (-28 + discriminant) / (2 * 0.82);
+const fast = (-28 - discriminant) / (2 * 0.82);
+export const MONET_SCROLL_MS = 820;
+export const MONET_SCROLL_EASE = `linear(${Array.from({ length: 33 }, (_, step) => {
+    if (step === 32) return 1;
+    const time = step / 32 * MONET_SCROLL_MS / 1000;
+    return (1 - (fast * Math.exp(slow * time) - slow * Math.exp(fast * time)) / (fast - slow)).toFixed(5);
+}).join(', ')})`;
+
+export function monetType(viewportWidth, railWidth, fontScale, subtitleScale) {
     const screenScale = 1 + 0.16 * clamp((railWidth - 1536) / (2200 - 1536), 0, 1);
-    const active = clamp(viewportWidth * 0.0275, 1.34 * 16, 2.28 * 16);
-    const inactive = clamp(viewportWidth * 0.02, 1.08 * 16, 1.48 * 16);
-    const font = active * 1.2 * fontScale * screenScale;
-    return { font, inactiveScale: clamp(inactive / active, 0.72, 0.92), compositionWidth: Math.round(1520 * screenScale), screenScale };
+    const font = clamp(viewportWidth * 0.0275, 1.34 * 16, 2.28 * 16) * fontScale * screenScale;
+    const inactive = clamp(viewportWidth * 0.02, 1.08 * 16, 1.48 * 16) * fontScale * screenScale;
+    const subtitle = clamp(viewportWidth * 0.0128, 0.94 * 16, 1.14 * 16) * fontScale * screenScale * subtitleScale;
+    const railHeight = Math.round(Math.max(520 * screenScale, font * 1.18 * 7));
+    return { font, subtitle, railHeight, inactiveScale: clamp(inactive / font, 0.72, 0.92), compositionWidth: Math.round(1520 * screenScale), screenScale };
 }
 
 export function monetHistory(distance, inactiveScale) {
@@ -27,5 +39,5 @@ export function monetSentenceGlow(time, start, end) {
 }
 
 // 短句在自己的结束点前完成入场。
-export const monetCueDuration = (start, end) => Math.min(0.48, Math.max(0, end - start));
+export const monetCueDuration = (start, end) => Math.min(0.28, Math.max(0, end - start));
 

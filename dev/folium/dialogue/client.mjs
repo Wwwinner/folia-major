@@ -1,11 +1,11 @@
 import { after, buildTimeline, visibleCues } from './dialogueTimeline.mjs';
 import { dialogueStyles } from './dialogueStyles.mjs';
-import { MONET_GLOW_TAIL, monetCueDuration, monetHistory, monetSentenceGlow, monetType } from './monetType.mjs';
+import { MONET_GLOW_TAIL, MONET_SCROLL_EASE, MONET_SCROLL_MS, monetCueDuration, monetHistory, monetSentenceGlow, monetType } from './monetType.mjs';
+import { mountMonetSpectrum } from './monetSpectrum.mjs';
 
 // 独立歌词动画：沿用莫奈文字层次，只显示已经开始的整句对白。
 const clamp01 = value => Math.max(0, Math.min(1, value));
-const FOLLOW_SECONDS = 0.33;
-const REVIEW_IDLE_MS = 6500;
+const REVIEW_IDLE_MS = 1800;
 
 function mountDialogue(folium, container, ctx) {
     const timeline = buildTimeline(ctx.lines);
@@ -29,20 +29,44 @@ function mountDialogue(folium, container, ctx) {
     column.className = 'dialogue-column';
     const header = document.createElement('header');
     header.className = 'dialogue-meta';
+    const titleGroup = document.createElement('div');
+    titleGroup.className = 'dialogue-title-group';
     for (const [field, tag] of [['artist', 'p'], ['title', 'h2'], ['album', 'p']]) {
         const value = ctx.song?.[field]?.trim();
         if (!value) continue;
         const item = document.createElement(tag);
         item.className = `dialogue-${field}`;
         item.textContent = value;
-        header.append(item);
+        if (field !== 'artist') {
+            titleGroup.append(item);
+            continue;
+        }
+        const rule = document.createElement('span');
+        rule.className = 'dialogue-rule';
+        rule.setAttribute('aria-hidden', 'true');
+        header.append(item, rule);
     }
+    if (titleGroup.hasChildNodes()) header.append(titleGroup);
     header.hidden = !header.hasChildNodes();
     const cover = document.createElement('img');
     cover.className = 'dialogue-cover';
     cover.alt = '';
     cover.hidden = true;
     cover.decoding = 'async';
+    const coverFrame = document.createElement('div');
+    coverFrame.className = 'dialogue-cover-frame';
+    coverFrame.append(cover);
+    const coverBox = document.createElement('div');
+    coverBox.className = 'dialogue-cover-box';
+    coverBox.append(coverFrame);
+    const coverColumn = document.createElement('div');
+    coverColumn.className = 'dialogue-cover-column';
+    coverColumn.hidden = true;
+    coverColumn.append(coverBox);
+    const spectrumCanvas = document.createElement('canvas');
+    spectrumCanvas.className = 'dialogue-spectrum';
+    spectrumCanvas.setAttribute('aria-hidden', 'true');
+    const spectrum = mountMonetSpectrum(spectrumCanvas, ctx);
     const viewport = document.createElement('div');
     viewport.className = 'dialogue-window';
     viewport.setAttribute('role', 'region');
@@ -59,10 +83,15 @@ function mountDialogue(folium, container, ctx) {
     back.className = 'dialogue-back';
     back.textContent = folium.i18n.text('back');
     back.hidden = true;
+    const description = document.createElement('div');
+    description.className = 'dialogue-description';
+    const descriptionText = document.createElement('span');
+    if (interactive) descriptionText.tabIndex = 0;
+    description.append(descriptionText);
     viewport.append(empty);
-    column.append(header, viewport, back);
-    poster.append(column, cover);
-    root.append(style, poster);
+    column.append(header, viewport, back, description);
+    poster.append(column, coverColumn);
+    root.append(style, poster, spectrumCanvas);
     container.append(root);
 
     const rows = new Map();
@@ -78,6 +107,12 @@ function mountDialogue(folium, container, ctx) {
     let inactiveScale = 0.72;
     let theme;
     let scale;
+    let subtitleScale;
+    let subtitleMode;
+    let subtitleTheme;
+    let coverStyle;
+    let mirrored;
+    let audioStyle;
     let reduced = false;
     let paused;
     let coverUrl;
@@ -90,18 +125,7 @@ function mountDialogue(folium, container, ctx) {
         stack.style.transform = `translateY(${next}px)`;
     };
 
-    const paintMovement = time => {
-        if (!movement) return;
-        const progress = clamp01((time - movement.start) / FOLLOW_SECONDS);
-        if (progress >= 1) {
-            offsetTo(movement.to);
-            movement = undefined;
-            return;
-        }
-        offsetTo(movement.to + (movement.from - movement.to) * (1 - progress) ** 3);
-    };
-
-    const align = (index, active, from, start) => {
+    const align = (index, active, from) => {
         const anchor = rows.get(index);
         let to = anchor ? -anchor.node.offsetTop - anchor.node.offsetHeight / 2 : 0;
         if (anchor) {
@@ -110,8 +134,8 @@ function mountDialogue(folium, container, ctx) {
             const height = viewport.clientHeight;
             const end = last.offsetTop + last.offsetHeight;
             const fitsMask = end - first.offsetTop <= height * 0.77;
-            const min = height * (fitsMask ? 0.10 : 0) - stack.offsetTop - first.offsetTop;
-            const max = height * (fitsMask ? 0.87 : 1) - stack.offsetTop - end;
+            const min = height * (fitsMask ? 0.11 : 0) - stack.offsetTop - first.offsetTop;
+            const max = height * (fitsMask ? 0.88 : 1) - stack.offsetTop - end;
             if (min > max) {
                 // If the block cannot fit, show the newest line instead of clipping it below the viewport.
                 const anchorTop = stack.offsetTop + anchor.node.offsetTop;
@@ -126,8 +150,12 @@ function mountDialogue(folium, container, ctx) {
             }
             viewport.toggleAttribute('data-dialogue-tight', !fitsMask);
         }
-        movement = from !== undefined && from !== to ? { from, to, start } : undefined;
-        offsetTo(movement?.from ?? to);
+        movement?.cancel();
+        offsetTo(to);
+        movement = from !== undefined && Math.abs(from - to) >= .5 ? stack.animate([
+            { transform: `translateY(${from}px)` },
+            { transform: `translateY(${to}px)` },
+        ], { duration: MONET_SCROLL_MS, easing: MONET_SCROLL_EASE }) : undefined;
     };
 
     const paintGlow = time => {
@@ -143,22 +171,27 @@ function mountDialogue(folium, container, ctx) {
     };
 
     const applyTypeSize = () => {
-        const { font, inactiveScale: nextInactiveScale, compositionWidth, screenScale } = monetType(innerWidth, container.clientWidth, scale);
+        const { font, subtitle, railHeight, inactiveScale: nextInactiveScale, compositionWidth, screenScale } = monetType(innerWidth, container.clientWidth, scale, subtitleScale);
         inactiveScale = nextInactiveScale;
         root.style.setProperty('--dialogue-font', `${font}px`);
+        root.style.setProperty('--dialogue-subtitle-size', `${subtitle}px`);
+        root.style.setProperty('--dialogue-max-rail-height', `${railHeight}px`);
         root.style.setProperty('--dialogue-composition', `${compositionWidth}px`);
         root.style.setProperty('--dialogue-screen-scale', String(screenScale));
         root.style.setProperty('--dialogue-rail-inset', `${Math.round(font * 1.2)}px`);
     };
 
-    function render(time, transitionStart) {
+    function render(time, animateCues = false) {
         const tail = !reduced && !ctx.staticMode && glowStrength > 0 ? MONET_GLOW_TAIL : 0;
         const { started, anchor, indices, active } = visibleCues(timeline, time, review, tail);
         latest = started - 1;
+        if (started > 0) viewport.setAttribute('data-dialogue-started', '');
         // Keep a surviving line in place while older rows leave the window.
-        const referenceIndex = transitionStart !== undefined ? indices.find(index => rows.has(index)) : undefined;
+        const referenceIndex = animateCues ? indices.find(index => rows.has(index)) : undefined;
         const reference = rows.get(referenceIndex)?.node;
-        const from = reference ? reference.offsetTop + offset : undefined;
+        const paintedOffset = reference && movement?.playState === 'running'
+            ? new DOMMatrixReadOnly(getComputedStyle(stack).transform).m42 : offset;
+        const from = reference ? reference.offsetTop + paintedOffset : undefined;
         const nextIndices = new Set(indices);
         const focused = root.getRootNode().activeElement;
         for (const [index, row] of rows) {
@@ -170,7 +203,6 @@ function mountDialogue(folium, container, ctx) {
         }
         let sibling = stack.firstElementChild;
         glowRows = [];
-        const animateCues = transitionStart !== undefined;
         const measures = [];
         for (const index of indices) {
             const line = cues[index].line;
@@ -182,24 +214,40 @@ function mountDialogue(folium, container, ctx) {
                 node.dataset.dialogueIndex = String(index);
                 const text = document.createElement(interactive ? 'button' : 'span');
                 text.className = 'dialogue-text';
-                text.textContent = line.fullText;
+                const main = document.createElement('span');
+                main.className = 'dialogue-line';
+                main.textContent = line.fullText;
+                main.dir = 'auto';
+                const subtitle = document.createElement('span');
+                subtitle.className = 'dialogue-subtitle';
+                subtitle.dir = 'auto';
+                subtitle.hidden = true;
+                text.append(main, subtitle);
                 text.toggleAttribute('data-dialogue-chorus', Boolean(line.isChorus));
                 if (text instanceof HTMLButtonElement) text.type = 'button';
                 node.append(text);
-                row = { node, line, text, glow: 0, entrance: null };
+                row = { node, line, text, subtitle, subtitleMode: null, glow: 0, entrance: null };
                 rows.set(index, row);
             }
             if (row.node !== sibling) stack.insertBefore(row.node, sibling);
             sibling = row.node.nextElementSibling;
             row.node.dataset.dialogueState = speaking ? 'active' : 'past';
+            if (row.subtitleMode !== subtitleMode) {
+                row.subtitleMode = subtitleMode;
+                const text = subtitleMode === 'none' ? '' : line[subtitleMode]?.trim()
+                    || line.alternateTexts?.find(item => item.role === subtitleMode && item.text.trim())?.text.trim() || '';
+                row.subtitle.textContent = /[\p{L}\p{N}]/u.test(text) ? text : '';
+                row.subtitle.dataset.subtitleTrack = subtitleMode;
+            }
+            row.subtitle.hidden = !speaking || !row.subtitle.textContent;
             const duration = monetCueDuration(line.startTime, line.endTime);
             const elapsed = time - line.startTime;
             if (animateCues && speaking && elapsed < duration && !row.entrance) {
                 // Anchor the start at the cue's clock, then let Chromium interpolate even between lyric samples.
                 row.entrance = row.text.animate([
-                    { opacity: .46, translate: '0 .34em', scale: .95 },
-                    { opacity: 1, translate: '0 0', scale: 1 },
-                ], { duration: duration * 1000, easing: 'cubic-bezier(.16,1,.3,1)' });
+                    { opacity: 0, translate: '0 34px', scale: .98, filter: 'blur(5px)' },
+                    { opacity: 1, translate: '0 0', scale: 1, filter: 'blur(0px)' },
+                ], { duration: duration * 1000, easing: 'cubic-bezier(.32,.72,0,1)' });
                 row.entrance.currentTime = elapsed * 1000;
             }
             if ((!animateCues || !speaking) && row.entrance) {
@@ -233,7 +281,7 @@ function mountDialogue(folium, container, ctx) {
             row.text.toggleAttribute('data-dialogue-overflow', height > railHeight);
             row.node.style.blockSize = `${Math.min(height, railHeight)}px`;
         }
-        align(anchor, active, reference && from !== undefined ? from - reference.offsetTop : undefined, transitionStart);
+        align(anchor, active, reference && from !== undefined ? from - reference.offsetTop : undefined);
     }
 
     function update(time, realign = false) {
@@ -244,12 +292,9 @@ function mountDialogue(folium, container, ctx) {
             clearTimeout(idle);
         }
         previousTime = time;
-        if (!jump) paintMovement(time);
         if (realign || jump || boundary < 0 || time >= boundaries[boundary]) {
             boundary = after(boundaries, time);
-            const move = liveWindow && !realign && !jump && review === null && !reduced && !ctx.isPaused();
-            render(time, move ? boundaries[boundary - 1] : undefined);
-            paintMovement(time);
+            render(time, liveWindow && !ctx.staticMode && !realign && !jump && review === null && !reduced && !ctx.isPaused());
         }
         paintGlow(time);
     }
@@ -297,7 +342,7 @@ function mountDialogue(folium, container, ctx) {
             if (Math.abs(event.deltaX) > Math.abs(event.deltaY) || latest < 1 || event.ctrlKey) return;
             event.preventDefault();
             wheelDistance += event.deltaY * (event.deltaMode === 1 ? 20 : event.deltaMode === 2 ? 100 : 1);
-            if (Math.abs(wheelDistance) < 40) return;
+            if (Math.abs(wheelDistance) < 72) return;
             browse((review ?? latest) + Math.sign(wheelDistance));
             wheelDistance = 0;
         }, { signal, passive: false });
@@ -310,7 +355,7 @@ function mountDialogue(folium, container, ctx) {
             if (event.touches.length !== 1) return;
             const y = event.touches[0].clientY;
             const distance = touchY - y;
-            if (Math.abs(distance) < 42) return;
+            if (Math.abs(distance) < 52) return;
             if (event.cancelable) event.preventDefault();
             touchY = y;
             browse((review ?? latest) + Math.sign(distance));
@@ -340,12 +385,13 @@ function mountDialogue(folium, container, ctx) {
 
     const showCover = () => {
         cover.hidden = !coverUrl || !cover.complete || cover.naturalWidth === 0;
-        poster.toggleAttribute('data-dialogue-cover', Boolean(coverUrl) && (!cover.complete || !cover.hidden));
     };
 
     const syncDisplay = () => {
         const nextTheme = ctx.getTheme();
         const display = ctx.getDisplay();
+        const nextSubtitleTheme = ctx.getSubtitleTheme();
+        const nextSubtitleMode = display.hideTranslationSubtitle ? 'none' : display.subtitleContentMode;
         const settings = ctx.getSettings();
         const nextReduced = mediaMotion.matches || nextTheme.animationIntensity === 'calm' || settings.reduceMotion === true;
         const firstDisplay = paused === undefined;
@@ -353,9 +399,18 @@ function mountDialogue(folium, container, ctx) {
         const nextPaused = ctx.isPaused();
         const pauseChanged = paused !== nextPaused;
         paused = nextPaused;
-        const relayout = theme !== nextTheme || scale !== display.lyricsFontScale || reduced !== nextReduced
-            || glowStrength !== nextGlow || root.hidden;
+        const relayout = theme !== nextTheme || scale !== settings.fontScale || subtitleScale !== display.subtitleFontScale
+            || subtitleTheme !== nextSubtitleTheme || subtitleMode !== nextSubtitleMode || reduced !== nextReduced
+            || glowStrength !== nextGlow || coverStyle !== settings.cover || mirrored !== settings.mirror || root.hidden;
+        const audioChanged = audioStyle !== settings.audio;
+        audioStyle = settings.audio;
+        coverStyle = settings.cover;
+        coverColumn.hidden = coverStyle === 'none';
+        poster.dataset.dialogueCover = coverStyle;
+        mirrored = settings.mirror;
+        poster.toggleAttribute('data-dialogue-mirror', mirrored);
         root.hidden = !display.showText;
+        spectrumCanvas.hidden = root.hidden || audioStyle === 'none';
         const motion = liveWindow && !nextReduced && !ctx.staticMode && !paused && !root.hidden;
         root.toggleAttribute('data-dialogue-motion', motion);
         if (firstDisplay || !motion) root.toggleAttribute('data-dialogue-poster-motion', firstDisplay && motion);
@@ -365,36 +420,48 @@ function mountDialogue(folium, container, ctx) {
             coverUrl = nextCover;
             if (coverUrl) cover.src = coverUrl;
             if (!coverUrl) cover.removeAttribute('src');
-            showCover();
         }
+        showCover();
+        spectrum?.sync(spectrumCanvas.hidden ? 'none' : audioStyle, nextTheme.primaryColor, motion && !ctx.isPreview, audioChanged);
         if (relayout) {
             theme = nextTheme;
-            scale = display.lyricsFontScale;
+            scale = settings.fontScale;
+            subtitleScale = display.subtitleFontScale;
+            subtitleMode = nextSubtitleMode;
+            subtitleTheme = nextSubtitleTheme;
             reduced = nextReduced;
             glowStrength = nextGlow;
             root.style.setProperty('--dialogue-glow-size', String(Math.sqrt(glowStrength)));
+            descriptionText.textContent = theme.description?.trim() || theme.name;
             root.style.fontFamily = folium.theme.resolveFontStack(theme);
-            root.style.fontWeight = String(folium.theme.resolveFontWeight(theme, 600));
+            root.style.fontWeight = String(folium.theme.resolveFontWeight(theme, 400));
+            root.style.setProperty('--dialogue-lyric-weight', String(folium.theme.resolveFontWeight(theme, 600)));
+            root.style.setProperty('--dialogue-subtitle-font', folium.theme.resolveTranslationFontStack(subtitleTheme));
+            root.style.setProperty('--dialogue-subtitle-weight', String(folium.theme.resolveFontWeight(subtitleTheme, 500)));
             applyTypeSize();
             root.style.setProperty('--dialogue-primary', theme.primaryColor);
             root.style.setProperty('--dialogue-secondary', theme.secondaryColor);
+            root.style.setProperty('--dialogue-background', theme.backgroundColor);
+            root.style.setProperty('--dialogue-accent', theme.accentColor);
             root.style.setProperty('--dialogue-shadow', theme.isDaylight ? 'rgb(255 255 255 / .72)' : 'rgb(0 0 0 / .86)');
         }
         if (root.hidden) {
+            movement?.cancel();
             for (const row of rows.values()) {
                 row.entrance?.cancel();
                 row.entrance = null;
             }
         }
-        update(timeNow(), relayout || coverChanged || pauseChanged);
+        update(timeNow(), relayout || pauseChanged);
     };
 
     const remeasure = () => {
         applyTypeSize();
+        spectrum?.sync(spectrumCanvas.hidden ? 'none' : audioStyle, theme.primaryColor, root.hasAttribute('data-dialogue-motion') && !ctx.isPreview, true);
         update(timeNow(), true);
     };
 
-    for (const event of ['load', 'error']) cover.addEventListener(event, () => { showCover(); remeasure(); }, { signal });
+    for (const event of ['load', 'error']) cover.addEventListener(event, showCover, { signal });
     syncDisplay();
     mediaMotion.addEventListener('change', syncDisplay, { signal });
     ctx.onChange(syncDisplay);
@@ -404,6 +471,8 @@ function mountDialogue(folium, container, ctx) {
     return () => {
         controller.abort();
         clearTimeout(idle);
+        movement?.cancel();
+        spectrum?.stop();
         for (const row of rows.values()) row.entrance?.cancel();
         root.remove();
     };
@@ -415,6 +484,22 @@ export default function activate(folium) {
         label: { 'zh-CN': '对白', 'zh-TW': '對白', en: 'Dialogue', in: 'Dialog' },
         hostLayers: { subtitles: false },
         settings: [
+            { key: 'fontScale', type: 'number', min: .7, max: 1.5, step: .05, defaultValue: 1.2,
+                label: { 'zh-CN': '歌词字号', 'zh-TW': '歌詞字號', en: 'Lyric size', in: 'Ukuran lirik' } },
+            { key: 'mirror', type: 'boolean', defaultValue: false,
+                label: { 'zh-CN': '歌词左右镜像', 'zh-TW': '歌詞左右鏡像', en: 'Mirror layout', in: 'Cerminkan tata letak' } },
+            { key: 'cover', type: 'select', defaultValue: 'square',
+                label: { 'zh-CN': '肖像样式', 'zh-TW': '肖像樣式', en: 'Portrait style', in: 'Gaya potret' }, options: [
+                    { value: 'square', label: { 'zh-CN': '方形', 'zh-TW': '方形', en: 'Square', in: 'Persegi' } },
+                    { value: 'rectangular', label: { 'zh-CN': '竖版', 'zh-TW': '直式', en: 'Portrait', in: 'Tegak' } },
+                    { value: 'none', label: { 'zh-CN': '隐藏', 'zh-TW': '隱藏', en: 'Hidden', in: 'Sembunyikan' } },
+                ] },
+            { key: 'audio', type: 'select', defaultValue: 'bar',
+                label: { 'zh-CN': '频谱样式', 'zh-TW': '頻譜樣式', en: 'Spectrum style', in: 'Gaya spektrum' }, options: [
+                    { value: 'bar', label: { 'zh-CN': '柱状', 'zh-TW': '柱狀', en: 'Bars', in: 'Batang' } },
+                    { value: 'line', label: { 'zh-CN': '线条', 'zh-TW': '線條', en: 'Line', in: 'Garis' } },
+                    { value: 'none', label: { 'zh-CN': '隐藏', 'zh-TW': '隱藏', en: 'Hidden', in: 'Sembunyikan' } },
+                ] },
             { key: 'glow', type: 'number', min: 0, max: 200, step: 5, defaultValue: 100,
                 label: { 'zh-CN': '发光强度 (%)', 'zh-TW': '發光強度 (%)', en: 'Glow strength (%)', in: 'Intensitas cahaya (%)' } },
             { key: 'reduceMotion', type: 'boolean', defaultValue: false,
