@@ -2,6 +2,7 @@ import { after, buildTimeline, visibleCues } from './dialogueTimeline.mjs';
 import { dialogueStyles } from './dialogueStyles.mjs';
 import { MONET_GLOW_TAIL, MONET_SCROLL_EASE, MONET_SCROLL_MS, monetCueDuration, monetHistory, monetSentenceGlow, monetType } from './monetType.mjs';
 import { mountMonetSpectrum } from './monetSpectrum.mjs';
+import { mountSettingsPanel } from './settingsPanel.mjs';
 
 // 独立歌词动画：沿用莫奈文字层次，只显示已经开始的整句对白。
 const clamp01 = value => Math.max(0, Math.min(1, value));
@@ -478,32 +479,45 @@ function mountDialogue(folium, container, ctx) {
     };
 }
 
+const coverShapes = [
+    { value: 'square', label: { 'zh-CN': '正方形', 'zh-TW': '正方形', en: 'Square', in: 'Persegi' } },
+    { value: 'rectangular', label: { 'zh-CN': '长方形', 'zh-TW': '長方形', en: 'Rectangular', in: 'Persegi panjang' } },
+];
+const audioStyles = [
+    { value: 'bar', label: { 'zh-CN': '柱状', 'zh-TW': '柱狀', en: 'Bars', in: 'Batang' } },
+    { value: 'line', label: { 'zh-CN': '线条', 'zh-TW': '線條', en: 'Line', in: 'Garis' } },
+];
+
 export default function activate(folium) {
     folium.registries.visualizers.register({
         id: 'subtitles',
         label: { 'zh-CN': '对白', 'zh-TW': '對白', en: 'Dialogue', in: 'Dialog' },
         hostLayers: { subtitles: false },
+        settingsPanel: mountSettingsPanel,
         settings: [
             { key: 'fontScale', type: 'number', min: .7, max: 1.5, step: .05, defaultValue: 1.2,
-                label: { 'zh-CN': '歌词字号', 'zh-TW': '歌詞字號', en: 'Lyric size', in: 'Ukuran lirik' } },
+                label: { 'zh-CN': '字体缩放', 'zh-TW': '字體縮放', en: 'Font scale', in: 'Skala huruf' } },
             { key: 'mirror', type: 'boolean', defaultValue: false,
                 label: { 'zh-CN': '歌词左右镜像', 'zh-TW': '歌詞左右鏡像', en: 'Mirror layout', in: 'Cerminkan tata letak' } },
             { key: 'cover', type: 'select', defaultValue: 'square',
-                label: { 'zh-CN': '肖像样式', 'zh-TW': '肖像樣式', en: 'Portrait style', in: 'Gaya potret' }, options: [
-                    { value: 'square', label: { 'zh-CN': '方形', 'zh-TW': '方形', en: 'Square', in: 'Persegi' } },
-                    { value: 'rectangular', label: { 'zh-CN': '竖版', 'zh-TW': '直式', en: 'Portrait', in: 'Tegak' } },
+                label: { 'zh-CN': '封面形状', 'zh-TW': '封面形狀', en: 'Cover shape', in: 'Bentuk sampul' }, options: [
+                    ...coverShapes,
                     { value: 'none', label: { 'zh-CN': '隐藏', 'zh-TW': '隱藏', en: 'Hidden', in: 'Sembunyikan' } },
                 ] },
             { key: 'audio', type: 'select', defaultValue: 'bar',
                 label: { 'zh-CN': '频谱样式', 'zh-TW': '頻譜樣式', en: 'Spectrum style', in: 'Gaya spektrum' }, options: [
-                    { value: 'bar', label: { 'zh-CN': '柱状', 'zh-TW': '柱狀', en: 'Bars', in: 'Batang' } },
-                    { value: 'line', label: { 'zh-CN': '线条', 'zh-TW': '線條', en: 'Line', in: 'Garis' } },
+                    ...audioStyles,
                     { value: 'none', label: { 'zh-CN': '隐藏', 'zh-TW': '隱藏', en: 'Hidden', in: 'Sembunyikan' } },
                 ] },
             { key: 'glow', type: 'number', min: 0, max: 200, step: 5, defaultValue: 100,
-                label: { 'zh-CN': '发光强度 (%)', 'zh-TW': '發光強度 (%)', en: 'Glow strength (%)', in: 'Intensitas cahaya (%)' } },
+                label: { 'zh-CN': '发光强度', 'zh-TW': '發光強度', en: 'Glow strength', in: 'Intensitas cahaya' } },
             { key: 'reduceMotion', type: 'boolean', defaultValue: false,
                 label: { 'zh-CN': '减少动效', 'zh-TW': '減少動效', en: 'Reduce motion', in: 'Kurangi animasi' } },
+            // Keep `none` in the existing keys for old installs and imported configurations.
+            { key: 'lastCoverShape', type: 'select', defaultValue: 'square', options: coverShapes,
+                label: { 'zh-CN': '上次的封面形状', 'zh-TW': '上次的封面形狀', en: 'Last cover shape', in: 'Bentuk sampul terakhir' } },
+            { key: 'lastAudioStyle', type: 'select', defaultValue: 'bar', options: audioStyles,
+                label: { 'zh-CN': '上次的频谱样式', 'zh-TW': '上次的頻譜樣式', en: 'Last spectrum style', in: 'Gaya spektrum terakhir' } },
         ],
         mount: (container, ctx) => mountDialogue(folium, container, ctx),
     });
