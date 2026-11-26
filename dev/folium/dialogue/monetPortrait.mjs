@@ -1,4 +1,4 @@
-// Keep the selected image independent of the style's resettable options, like built-in Monet.
+// Keep the selected image and position in the mod's own storage.
 export function createMonetPortrait(folium) {
     const listeners = new Set();
     let image = null;
@@ -20,6 +20,7 @@ export function createMonetPortrait(folium) {
         getOffset: () => offset,
         async move(next) {
             await ready;
+            if (offset === next) return;
             await folium.storage.set(offsetKey, next);
             offset = next;
             notify();

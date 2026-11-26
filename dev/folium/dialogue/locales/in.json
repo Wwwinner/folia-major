@@ -5,5 +5,6 @@
     "back": "Kembali ke dialog saat ini",
     "portraitDrag": "Klik untuk mengatur posisi potret, lalu klik lagi untuk menyimpan.",
     "portraitDragSave": "Geser untuk mengatur, klik untuk menyimpan. Tekan Home untuk mengatur ulang posisi.",
+    "portraitReset": "Atur ulang posisi potret",
     "portraitError": "Gagal menyimpan potret atau posisinya."
 }

@@ -210,6 +210,11 @@ export function mountSettingsPanel(container, ctx, folium, portraitImage) {
     slider(lyrics, fields.fontScale, 'x');
     toggle(lyrics, fields.mirror.label, values => values.mirror, () => settings.set({ mirror: !settings.get().mirror }));
     toggle(lyrics, fields.keywordColoring.label, values => values.keywordColoring, () => settings.set({ keywordColoring: !settings.get().keywordColoring }));
+    if (fields.colorMode) choices(lyrics, fields.colorMode.label, fields.colorMode.options,
+        values => values.colorMode, value => settings.set({ colorMode: value }));
+    if (fields.foliageShadow) toggle(lyrics, fields.foliageShadow.label, values => values.foliageShadow, () => settings.set({ foliageShadow: !settings.get().foliageShadow }));
+    if (fields.scriptFormatting) toggle(lyrics, fields.scriptFormatting.label, values => values.scriptFormatting, () => settings.set({ scriptFormatting: !settings.get().scriptFormatting }));
+    toggle(lyrics, fields.upcomingLead.label, values => values.upcomingLead, () => settings.set({ upcomingLead: !settings.get().upcomingLead }));
     choices(lyrics, fields.descriptionVisibility.label, fields.descriptionVisibility.options,
         values => values.descriptionVisibility, value => settings.set({ descriptionVisibility: value }));
     const description = row(lyrics, fields.customDescription.label, 'text');
