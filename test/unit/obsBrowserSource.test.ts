@@ -72,6 +72,7 @@ describe('obsBrowserSource utilities', () => {
         const baseSignature = buildObsBrowserSourceConfigSignature(buildObsConfig());
         const variants = [
             buildObsConfig({ song: { id: 2, name: 'Other song' } }),
+            buildObsConfig({ songKind: 'episode' }),
             buildObsConfig({ lyrics: { lines: [{ fullText: 'Other line', startTime: 0, endTime: 1, words: [] }] } }),
             buildObsConfig({ theme: { ...DEFAULT_THEME, primaryColor: '#ff0000' } }),
             buildObsConfig({ visualizerTunings: { sonnet: { ...DEFAULT_SONNET_TUNING, cameraIntensity: 0.5 } } }),

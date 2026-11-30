@@ -203,8 +203,13 @@ export const resolveFoliumSongRef = (ref: unknown): SongResult | null => (
     typeof ref === 'string' ? songByRef.get(ref) ?? null : null
 );
 
+const normalizeSongKind = (kind: string | null | undefined): string | undefined => (
+    typeof kind === 'string' && kind && kind !== 'song' ? kind : undefined
+);
+
 export const toFoliumSong = (song: SongResult | null | undefined): FoliumSong | null => {
     if (!song) return null;
+    const kind = normalizeSongKind(song.itemKind);
     return {
         id: song.id === undefined || song.id === null ? null : String(song.id),
         title: song.name ?? '',
@@ -212,6 +217,7 @@ export const toFoliumSong = (song: SongResult | null | undefined): FoliumSong | 
         album: song.album?.name ?? null,
         source: describeSource(song),
         ref: refFor(song),
+        ...(kind ? { kind } : {}),
     };
 };
 
@@ -249,11 +255,20 @@ export const toFoliumSongFromMeta = (
     title: string | null | undefined,
     artist: string | null | undefined,
     album?: string | null,
-): FoliumSong | null => (
-    title || artist
-        ? { id: null, title: title ?? '', artist: artist ?? '', album: album ?? null, source: null, ref: null }
-        : null
-);
+    kind?: string | null,
+): FoliumSong | null => {
+    if (!title && !artist) return null;
+    const normalizedKind = normalizeSongKind(kind);
+    return {
+        id: null,
+        title: title ?? '',
+        artist: artist ?? '',
+        album: album ?? null,
+        source: null,
+        ref: null,
+        ...(normalizedKind ? { kind: normalizedKind } : {}),
+    };
+};
 
 // Mod-supplied objects: any shape until each field is checked.
 type RawRecord = Record<string, unknown>;

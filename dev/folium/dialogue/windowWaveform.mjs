@@ -33,7 +33,7 @@ export function mountWindowWaveform(canvas, ctx) {
     const still = ctx.staticMode || ctx.isPreview;
     const smoothed = new Float32Array(BAR_COUNT);
     let mode = 'bar';
-    let palette = resolveRoomPalette('warmRoom', {});
+    let palette = resolveRoomPalette(false);
     let animated = false;
     let renderScale = 1;
     let approach = 0;
@@ -128,10 +128,10 @@ export function mountWindowWaveform(canvas, ctx) {
         const midY = height * 0.5;
         const maxAmp = Math.max(6, height * 0.46);
 
-        // 底层左右渐隐 1px 暖金水平发丝线
+        // 底层左右渐隐 1px 暖金/炭墨水平发丝线
         ink.save();
         ink.strokeStyle = railGradient || palette.waveRailCss;
-        ink.globalAlpha = 0.72 + approach * 0.24;
+        ink.globalAlpha = (palette.isDaylight ? 0.56 : 0.72) + approach * 0.24;
         ink.lineWidth = 1;
         ink.beginPath();
         ink.moveTo(0, midY);
@@ -159,12 +159,12 @@ export function mountWindowWaveform(canvas, ctx) {
 
         if (mode === 'line') {
             // 双股中心对称柔和丝带波形
-            ink.shadowColor = palette.waveGlowCss;
-            ink.shadowBlur = 10;
+            ink.shadowColor = palette.isDaylight ? 'transparent' : palette.waveGlowCss;
+            ink.shadowBlur = palette.isDaylight ? 0 : 10;
             ink.strokeStyle = palette.waveCoreCss;
             for (const sign of [1, -1]) {
-                ink.globalAlpha = sign > 0 ? 0.88 : 0.42;
-                ink.lineWidth = sign > 0 ? 1.5 : 1.0;
+                ink.globalAlpha = sign > 0 ? (palette.isDaylight ? 0.76 : 0.88) : (palette.isDaylight ? 0.34 : 0.42);
+                ink.lineWidth = sign > 0 ? (palette.isDaylight ? 1.3 : 1.5) : 1.0;
                 ink.beginPath();
                 for (let i = 0; i < BAR_COUNT; i++) {
                     const x = activeLeft + (i / (BAR_COUNT - 1)) * activeWidth;
@@ -178,13 +178,15 @@ export function mountWindowWaveform(canvas, ctx) {
             return;
         }
 
-        // 默认 'bar'：1:1 对齐概念图的中心对称圆头细密微光柱
+        // 默认 'bar'：1:1 对齐概念图的中心对称圆头细密微光柱（日间关闭发光阴影）
         const step = activeWidth / (BAR_COUNT - 1);
         ink.lineCap = 'round';
         ink.strokeStyle = palette.waveCoreCss;
-        ink.shadowColor = palette.waveGlowCss;
-        ink.shadowBlur = 12;
-        ink.lineWidth = Math.max(1.35, Math.min(2.1, step * 0.42));
+        ink.shadowColor = palette.isDaylight ? 'transparent' : palette.waveGlowCss;
+        ink.shadowBlur = palette.isDaylight ? 0 : 12;
+        ink.lineWidth = palette.isDaylight
+            ? Math.max(1.15, Math.min(1.65, step * 0.34))
+            : Math.max(1.35, Math.min(2.1, step * 0.42));
 
         for (let i = 0; i < BAR_COUNT; i++) {
             const value = smoothed[i];
@@ -192,7 +194,8 @@ export function mountWindowWaveform(canvas, ctx) {
             const halfLen = value * maxAmp;
             if (halfLen < 0.7) continue;
             const x = activeLeft + i * step;
-            ink.globalAlpha = Math.max(0.22, (1 - dist * 0.72) * (0.64 + value * 0.36));
+            const rawAlpha = Math.max(0.22, (1 - dist * 0.72) * (0.64 + value * 0.36));
+            ink.globalAlpha = palette.isDaylight ? rawAlpha * 0.82 : rawAlpha;
             ink.beginPath();
             ink.moveTo(x, midY - halfLen);
             ink.lineTo(x, midY + halfLen);

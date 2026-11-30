@@ -42,35 +42,160 @@ export const scriptStyles = `
         text-align: right;
     }
     .dialogue-script [hidden] { display: none !important; }
-    /* 顶左极简单行眉标（深夜回响 · 14 / 36），提高选择器权重避免切换过渡时被 dialogueStyles.mjs 覆盖 */
+    /* 顶边垂落光丝吊坠报头（完全保留主题字体；第一行：作品名 · 作者；第二行：阶梯错落丝线 + 集数），高权重防 dialogueStyles.mjs 覆盖 */
     .dialogue-script .dialogue-poster .dialogue-meta,
     .dialogue-script .dialogue-poster[data-dialogue-cover] .dialogue-meta {
         position: absolute;
         z-index: 3;
-        top: clamp(20px, 3.6vh, 36px);
+        top: 0;
         left: var(--dialogue-gutter);
         right: auto;
         margin: 0;
-        padding: 0;
-        display: inline-flex;
-        align-items: baseline;
-        gap: 10px;
-        max-inline-size: min(56vw, 560px);
+        --dialogue-meta-drop: clamp(22px, 3.6vh, 34px);
+        padding: var(--dialogue-meta-drop) 0 0;
+        border: 0;
+        overflow: visible;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 0;
+        max-inline-size: min(56vw, 660px);
         color: var(--window-meta);
-        font-size: clamp(.82rem, 1.05vw, .96rem);
+        font-size: clamp(1.16rem, 1.5vw, 1.38rem);
         font-weight: var(--dialogue-base-weight);
-        line-height: 1.3;
-        letter-spacing: .04em;
-        text-shadow: 0 2px 10px var(--window-shadow);
+        line-height: 1.25;
+        text-shadow: 0 2px 12px var(--window-shadow);
     }
     .dialogue-script .dialogue-meta::after { content: none; }
     .dialogue-script .dialogue-poster[data-dialogue-mirror] .dialogue-meta {
         left: auto;
         right: var(--dialogue-gutter);
+        margin: 0;
+        align-items: flex-end;
+    }
+    .dialogue-script .dialogue-meta-pendant {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 12px;
+        height: 100%;
+        pointer-events: none;
+    }
+    .dialogue-script [data-dialogue-mirror] .dialogue-meta-pendant {
+        left: auto;
+        right: 0;
+    }
+    .dialogue-script .dialogue-meta-pendant-thread {
+        position: absolute;
+        top: -12px;
+        left: 5px;
+        width: 1px;
+        height: calc(var(--dialogue-meta-drop) + .44em + 12px);
+        background: linear-gradient(
+            180deg,
+            color-mix(in srgb, var(--window-speaker) 4%, transparent) 0%,
+            color-mix(in srgb, var(--window-speaker) 42%, transparent) 55%,
+            color-mix(in srgb, var(--window-ink) 86%, var(--window-speaker)) 100%
+        );
+    }
+    .dialogue-script .dialogue-meta-pendant-pearl {
+        position: absolute;
+        top: calc(var(--dialogue-meta-drop) + .44em);
+        left: 1.5px;
+        width: 8px;
+        height: 8px;
+        border-radius: 9999px;
+        background: radial-gradient(
+            circle at 35% 35%,
+            var(--window-ink) 0%,
+            var(--window-speaker) 68%,
+            color-mix(in srgb, var(--window-accent) 40%, transparent) 100%
+        );
+        box-shadow: 0 0 10px 2px var(--window-halo-inner), 0 0 24px 6px var(--window-halo-outer);
+    }
+    .dialogue-script .dialogue-meta-pendant-tassel {
+        position: absolute;
+        top: calc(var(--dialogue-meta-drop) + .44em + 8px);
+        left: 5px;
+        width: 1px;
+        height: 22px;
+        background: linear-gradient(180deg, color-mix(in srgb, var(--window-speaker) 48%, transparent) 0%, transparent 100%);
+    }
+    .dialogue-script .dialogue-meta-pendant-bead {
+        position: absolute;
+        top: calc(var(--dialogue-meta-drop) + .44em + 21px);
+        left: 3.75px;
+        width: 3.5px;
+        height: 3.5px;
+        border-radius: 9999px;
+        background: color-mix(in srgb, var(--window-ink) 74%, var(--window-speaker));
+        box-shadow: 0 0 6px var(--window-halo-inner);
+    }
+    .dialogue-script[data-window-daylight] .dialogue-poster .dialogue-meta,
+    .dialogue-script[data-window-daylight] .dialogue-poster[data-dialogue-cover] .dialogue-meta {
+        text-shadow: none;
+    }
+    .dialogue-script[data-window-daylight] .dialogue-meta-pendant-thread,
+    .dialogue-script[data-window-daylight] .dialogue-prelude-pendant-thread {
+        background: linear-gradient(
+            180deg,
+            transparent 0%,
+            color-mix(in srgb, var(--window-speaker) 34%, transparent) 55%,
+            color-mix(in srgb, var(--window-speaker) 64%, transparent) 100%
+        );
+    }
+    .dialogue-script[data-window-daylight] .dialogue-meta-pendant-pearl {
+        box-sizing: border-box;
+        width: 7px;
+        height: 7px;
+        left: 2px;
+        background: var(--window-bg);
+        border: 1.25px solid color-mix(in srgb, var(--window-speaker) 78%, var(--window-ink));
+        box-shadow: none;
+    }
+    .dialogue-script[data-window-daylight] .dialogue-prelude-pendant-pearl {
+        box-sizing: border-box;
+        width: 9px;
+        height: 9px;
+        left: 2px;
+        background: var(--window-bg);
+        border: 1.5px solid color-mix(in srgb, var(--window-speaker) 78%, var(--window-ink));
+        box-shadow: none;
+    }
+    .dialogue-script[data-window-daylight] .dialogue-meta-pendant-tassel,
+    .dialogue-script[data-window-daylight] .dialogue-prelude-pendant-tassel {
+        background: linear-gradient(180deg, color-mix(in srgb, var(--window-speaker) 38%, transparent) 0%, transparent 100%);
+    }
+    .dialogue-script[data-window-daylight] .dialogue-meta-pendant-bead {
+        width: 2.5px;
+        height: 2.5px;
+        left: 4.25px;
+        background: color-mix(in srgb, var(--window-speaker) 58%, transparent);
+        box-shadow: none;
+    }
+    .dialogue-script[data-window-daylight] .dialogue-prelude-pendant-bead {
+        width: 3px;
+        height: 3px;
+        left: 5px;
+        background: color-mix(in srgb, var(--window-speaker) 58%, transparent);
+        box-shadow: none;
+    }
+    .dialogue-script .dialogue-meta-work-row {
+        box-sizing: border-box;
+        display: inline-flex;
+        align-items: baseline;
+        max-inline-size: 100%;
+        min-inline-size: 0;
+        padding-inline-start: 24px;
+    }
+    .dialogue-script [data-dialogue-mirror] .dialogue-meta-work-row {
         flex-direction: row-reverse;
+        padding-inline-start: 0;
+        padding-inline-end: 24px;
     }
     .dialogue-script .dialogue-title {
         display: block;
+        flex: 0 1 auto;
         -webkit-line-clamp: unset;
         margin: 0;
         padding: 0;
@@ -78,12 +203,23 @@ export const scriptStyles = `
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
+        font-family: inherit;
         font-size: inherit;
-        font-weight: var(--dialogue-base-weight);
+        font-weight: var(--dialogue-lyric-weight);
         line-height: inherit;
-        letter-spacing: .04em;
-        text-shadow: inherit;
-        color: inherit;
+        letter-spacing: .13em;
+        background: linear-gradient(180deg, var(--window-ink) 16%, color-mix(in srgb, var(--window-speaker) 46%, var(--window-ink)) 100%);
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+        text-shadow: none;
+        filter: drop-shadow(0 2px 10px var(--window-shadow)) drop-shadow(0 0 12px var(--window-halo-outer));
+    }
+    .dialogue-script[data-window-daylight] .dialogue-title {
+        background: none;
+        color: var(--window-ink);
+        filter: none;
+        text-shadow: none;
     }
     .dialogue-script .dialogue-artist,
     .dialogue-script .dialogue-album {
@@ -92,20 +228,107 @@ export const scriptStyles = `
         font-size: inherit;
         line-height: inherit;
     }
-    .dialogue-script .dialogue-meta-sep {
+    .dialogue-script .dialogue-meta-work-sep {
         flex: none;
-        opacity: .56;
-        user-select: none;
+        font-family: inherit;
+        font-size: .82em;
+        margin-inline: 5px;
+        color: var(--window-ink);
+        opacity: .30;
     }
-    .dialogue-script .dialogue-counter {
-        flex: none;
-        margin: 0;
-        font-size: .92em;
-        line-height: inherit;
-        font-variant-numeric: tabular-nums;
-        letter-spacing: .08em;
-        opacity: .84;
+    .dialogue-script .dialogue-meta-author {
+        display: block;
+        flex: 0 10 auto;
+        min-inline-size: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
         white-space: nowrap;
+        font-family: inherit;
+        font-size: .82em;
+        font-weight: var(--dialogue-base-weight);
+        line-height: inherit;
+        letter-spacing: .11em;
+        color: var(--window-ink);
+        opacity: .43;
+        text-shadow: 0 2px 10px var(--window-shadow);
+    }
+    .dialogue-script[data-window-daylight] .dialogue-meta-author,
+    .dialogue-script[data-window-daylight] .dialogue-prelude-author {
+        opacity: .44;
+        text-shadow: none;
+    }
+    .dialogue-script .dialogue-meta-episode {
+        box-sizing: border-box;
+        margin-block-start: 9px;
+        padding-inline-start: 38px;
+        display: inline-flex;
+        align-items: center;
+        gap: 9px;
+        max-inline-size: 100%;
+        min-inline-size: 0;
+        font-family: inherit;
+        font-size: .66em;
+        font-weight: var(--dialogue-base-weight);
+        line-height: 1.24;
+    }
+    .dialogue-script [data-dialogue-mirror] .dialogue-meta-episode {
+        flex-direction: row-reverse;
+        padding-inline-start: 0;
+        padding-inline-end: 38px;
+        justify-content: flex-start;
+    }
+    .dialogue-script .dialogue-ep-thread {
+        flex: none;
+        width: 24px;
+        height: 1px;
+        background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--window-speaker) 76%, transparent));
+    }
+    .dialogue-script [data-dialogue-mirror] .dialogue-ep-thread {
+        background: linear-gradient(270deg, transparent, color-mix(in srgb, var(--window-speaker) 76%, transparent));
+    }
+    .dialogue-script[data-window-daylight] .dialogue-ep-thread {
+        background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--window-speaker) 52%, transparent));
+    }
+    .dialogue-script[data-window-daylight] [data-dialogue-mirror] .dialogue-ep-thread {
+        background: linear-gradient(270deg, transparent, color-mix(in srgb, var(--window-speaker) 52%, transparent));
+    }
+    .dialogue-script .dialogue-meta-ep-index,
+    .dialogue-script .dialogue-prelude-ep-index {
+        flex: 0 0 auto;
+        white-space: nowrap;
+        font-family: inherit;
+        font-variant-numeric: tabular-nums;
+        font-weight: var(--dialogue-medium-weight);
+        letter-spacing: .10em;
+        color: var(--window-speaker);
+        text-shadow: 0 0 10px var(--window-halo-inner), 0 1px 6px var(--window-shadow);
+    }
+    .dialogue-script[data-window-daylight] .dialogue-meta-ep-index,
+    .dialogue-script[data-window-daylight] .dialogue-prelude-ep-index {
+        text-shadow: none;
+    }
+    .dialogue-script .dialogue-meta-ep-sep,
+    .dialogue-script .dialogue-prelude-ep-sep {
+        flex: none;
+        color: var(--window-speaker);
+        opacity: .48;
+    }
+    .dialogue-script .dialogue-meta-ep-title,
+    .dialogue-script .dialogue-prelude-ep-title {
+        display: block;
+        flex: 0 1 auto;
+        min-inline-size: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        letter-spacing: .15em;
+        color: color-mix(in srgb, var(--window-ink) 92%, var(--window-speaker));
+        text-shadow: 0 0 16px var(--window-halo-outer), 0 2px 8px var(--window-shadow);
+    }
+    .dialogue-script[data-window-daylight] .dialogue-meta-ep-title,
+    .dialogue-script[data-window-daylight] .dialogue-prelude-ep-title {
+        color: color-mix(in srgb, var(--window-speaker) 82%, var(--window-ink));
+        text-shadow: none;
     }
     .dialogue-script .dialogue-column {
         position: relative;
@@ -377,6 +600,35 @@ export const scriptStyles = `
     .dialogue-script .dialogue-text[data-dialogue-chorus] .dialogue-halo {
         text-shadow: 0 0 .42em var(--window-halo-inner), 0 0 .95em var(--window-halo-outer);
     }
+    /* 日间纸页剧本：彻底关闭字体光晕、橘色底块与呼吸阴影，保持印刷级清晰墨色 */
+    .dialogue-script[data-window-daylight] .dialogue-chorus-glow,
+    .dialogue-script[data-window-daylight] .dialogue-halo {
+        display: none;
+    }
+    .dialogue-script[data-window-daylight] .dialogue-cue[data-dialogue-state="active"] .dialogue-line-content,
+    .dialogue-script[data-window-daylight] .dialogue-speaker,
+    .dialogue-script[data-window-daylight] .dialogue-back,
+    .dialogue-script[data-window-daylight] .dialogue-prelude-title,
+    .dialogue-script[data-window-daylight] .dialogue-prelude[data-prelude-fallback] .dialogue-prelude-title {
+        text-shadow: none;
+    }
+    .dialogue-script[data-window-daylight] .dialogue-text[data-dialogue-chorus] {
+        --dialogue-cue-ink: var(--window-ink);
+    }
+    .dialogue-script[data-window-daylight] .dialogue-speaker-icon::before,
+    .dialogue-script[data-window-daylight] .dialogue-speaker-icon[data-voice="inner"]::before {
+        box-shadow: none;
+    }
+    .dialogue-script[data-window-daylight] .dialogue-speaker-tag {
+        border-color: color-mix(in srgb, var(--window-speaker) 34%, transparent);
+        background: color-mix(in srgb, var(--window-speaker) 8%, transparent);
+    }
+    .dialogue-script[data-window-daylight] .dialogue-cue[data-dialogue-kind="stage"] .dialogue-line {
+        border-inline-start-color: color-mix(in srgb, var(--window-speaker) 42%, transparent);
+    }
+    .dialogue-script[data-window-daylight] [data-dialogue-mirror] .dialogue-cue[data-dialogue-kind="stage"] .dialogue-line {
+        border-inline-end-color: color-mix(in srgb, var(--window-speaker) 42%, transparent);
+    }
     .dialogue-script .dialogue-subtitle {
         display: block;
         max-block-size: calc(2 * 1.32em);
@@ -543,6 +795,29 @@ export const scriptStyles = `
     .dialogue-script [data-dialogue-mirror] .dialogue-cover-frame::after {
         box-shadow: inset 1px 1px 0 var(--window-cover-rim);
     }
+    .dialogue-script[data-window-daylight] .dialogue-poster .dialogue-cover-frame,
+    .dialogue-script[data-window-daylight] .dialogue-poster[data-dialogue-cover="square"] .dialogue-cover-frame,
+    .dialogue-script[data-window-daylight] .dialogue-poster[data-dialogue-cover="rectangular"] .dialogue-cover-frame {
+        background: color-mix(in srgb, var(--window-bg) 92%, white);
+        box-shadow:
+            -14px 18px 38px var(--window-cover-shadow, rgb(52 44 36 / .18)),
+            -3px 6px 14px rgb(34 30 34 / .10),
+            0 0 0 1px rgb(40 36 42 / .07);
+    }
+    .dialogue-script[data-window-daylight] .dialogue-poster[data-dialogue-mirror] .dialogue-cover-frame,
+    .dialogue-script[data-window-daylight] .dialogue-poster[data-dialogue-cover="square"][data-dialogue-mirror] .dialogue-cover-frame,
+    .dialogue-script[data-window-daylight] .dialogue-poster[data-dialogue-cover="rectangular"][data-dialogue-mirror] .dialogue-cover-frame {
+        box-shadow:
+            14px 18px 38px var(--window-cover-shadow, rgb(52 44 36 / .18)),
+            3px 6px 14px rgb(34 30 34 / .10),
+            0 0 0 1px rgb(40 36 42 / .07);
+    }
+    .dialogue-script[data-window-daylight] .dialogue-cover-frame::after {
+        box-shadow: inset -1px 1px 0 rgb(255 255 255 / .58);
+    }
+    .dialogue-script[data-window-daylight] [data-dialogue-mirror] .dialogue-cover-frame::after {
+        box-shadow: inset 1px 1px 0 rgb(255 255 255 / .58);
+    }
     .dialogue-script .dialogue-poster[data-dialogue-cover="square"] .dialogue-cover-frame {
         inline-size: 100%;
         margin-left: 0;
@@ -684,9 +959,12 @@ export const scriptStyles = `
         .dialogue-script .dialogue-stack[data-dialogue-cue-motion] .dialogue-cue[data-dialogue-state="active"] .dialogue-chorus-glow {
             @starting-style { opacity: 0; transform: scale(.96); }
         }
+        .dialogue-script[data-dialogue-motion] .dialogue-prelude:not([data-prelude-exiting]) .dialogue-prelude-pendant-pearl {
+            animation: dialogue-script-prelude-dot 3.2s ease-in-out infinite;
+        }
         .dialogue-script .dialogue-cover-frame { transition: box-shadow .8s, background-color .8s; }
         .dialogue-script .dialogue-cover-hanger[aria-pressed="true"] { animation: dialogue-script-hanger-pulse 1.5s ease-in-out infinite; }
-        .dialogue-script[data-dialogue-poster-motion] .dialogue-meta { animation: dialogue-script-meta-in .95s cubic-bezier(.25,1,.5,1) .1s both; }
+        .dialogue-script[data-dialogue-poster-motion] .dialogue-meta:not([data-meta-handoff]) { animation: dialogue-script-meta-in .95s cubic-bezier(.25,1,.5,1) .1s both; }
         .dialogue-script[data-dialogue-poster-motion] .dialogue-window:is(:not([data-dialogue-started]), [data-dialogue-rail-replay]) {
             animation: dialogue-script-rail-in 1s cubic-bezier(.25,1,.5,1) .28s both;
         }
@@ -707,6 +985,10 @@ export const scriptStyles = `
     @keyframes dialogue-script-cover-in {
         from { opacity: 0; transform: translateX(calc(24px * var(--dialogue-side))) scale(.97); }
     }
+    @keyframes dialogue-script-prelude-dot {
+        0%, 100% { opacity: .52; transform: scale(.92); }
+        50% { opacity: 1; transform: scale(1.06); }
+    }
     .dialogue-script button.dialogue-text:focus-visible { filter: none; }
     .dialogue-script button.dialogue-text { cursor: pointer; }
     .dialogue-script button.dialogue-text:hover { opacity: 1; }
@@ -717,24 +999,193 @@ export const scriptStyles = `
         border-radius: 2px;
         opacity: 1;
     }
-    .dialogue-script .dialogue-empty,
+    .dialogue-script .dialogue-prelude {
+        position: absolute;
+        inset-block-start: 0;
+        inset-inline: var(--dialogue-rail-inset);
+        z-index: 3;
+        pointer-events: none;
+        user-select: none;
+        text-align: left;
+        font-size: var(--dialogue-font);
+        padding: 0 0 0 30px;
+        border: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 12px;
+        will-change: transform, opacity;
+    }
+    .dialogue-script .dialogue-prelude[data-prelude-fallback] {
+        padding: 0;
+    }
+    .dialogue-script [data-dialogue-mirror] .dialogue-prelude {
+        text-align: right;
+        align-items: flex-end;
+        padding: 0 30px 0 0;
+    }
+    .dialogue-script [data-dialogue-mirror] .dialogue-prelude[data-prelude-fallback] {
+        padding: 0;
+    }
+    .dialogue-script .dialogue-prelude-pendant {
+        position: absolute;
+        top: -16px;
+        left: 0;
+        width: 14px;
+        height: 100px;
+        pointer-events: none;
+    }
+    .dialogue-script [data-dialogue-mirror] .dialogue-prelude-pendant {
+        left: auto;
+        right: 0;
+    }
+    .dialogue-script .dialogue-prelude-pendant-thread {
+        position: absolute;
+        top: 0;
+        left: 6px;
+        width: 1px;
+        height: calc(.62em + 16px);
+        background: linear-gradient(
+            180deg,
+            transparent 0%,
+            color-mix(in srgb, var(--window-speaker) 44%, transparent) 52%,
+            color-mix(in srgb, var(--window-ink) 88%, var(--window-speaker)) 100%
+        );
+    }
+    .dialogue-script .dialogue-prelude-pendant-pearl {
+        position: absolute;
+        top: calc(.62em + 14px);
+        left: 1.5px;
+        width: 10px;
+        height: 10px;
+        border-radius: 9999px;
+        background: radial-gradient(
+            circle at 35% 35%,
+            var(--window-ink) 0%,
+            var(--window-speaker) 68%,
+            color-mix(in srgb, var(--window-accent) 40%, transparent) 100%
+        );
+        box-shadow: 0 0 12px 2px var(--window-halo-inner), 0 0 28px 6px var(--window-halo-outer);
+    }
+    .dialogue-script .dialogue-prelude-pendant-tassel {
+        position: absolute;
+        top: calc(.62em + 24px);
+        left: 6px;
+        width: 1px;
+        height: 32px;
+        background: linear-gradient(180deg, color-mix(in srgb, var(--window-speaker) 48%, transparent) 0%, transparent 100%);
+    }
+    .dialogue-script .dialogue-prelude-pendant-bead {
+        position: absolute;
+        top: calc(.62em + 42px);
+        left: 4.5px;
+        width: 4px;
+        height: 4px;
+        border-radius: 9999px;
+        background: color-mix(in srgb, var(--window-ink) 74%, var(--window-speaker));
+        box-shadow: 0 0 7px var(--window-halo-inner);
+    }
+    .dialogue-script .dialogue-prelude-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 4px 0;
+        max-inline-size: 100%;
+        min-inline-size: 0;
+        font-family: inherit;
+        letter-spacing: .12em;
+    }
+    .dialogue-script .dialogue-prelude[data-prelude-fallback] .dialogue-prelude-head {
+        font-family: inherit;
+        letter-spacing: .04em;
+    }
+    .dialogue-script [data-dialogue-mirror] .dialogue-prelude-head {
+        flex-direction: row-reverse;
+        justify-content: flex-start;
+    }
+    .dialogue-script .dialogue-prelude-title {
+        margin: 0;
+        min-inline-size: 0;
+        max-inline-size: 100%;
+        padding: 2px 0;
+        font-family: inherit;
+        font-size: 1em;
+        font-weight: var(--dialogue-lyric-weight);
+        line-height: 1.24;
+        letter-spacing: inherit;
+        text-wrap: pretty;
+        overflow-wrap: break-word;
+        background: linear-gradient(180deg, var(--window-ink) 16%, color-mix(in srgb, var(--window-speaker) 48%, var(--window-ink)) 100%);
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+        text-shadow: none;
+        filter: drop-shadow(0 2px 14px var(--window-shadow)) drop-shadow(0 0 18px var(--window-halo-outer));
+    }
+    .dialogue-script[data-window-daylight] .dialogue-prelude-title {
+        background: none;
+        color: var(--window-ink);
+        filter: none;
+        text-shadow: none;
+    }
+    .dialogue-script .dialogue-prelude-work-sep {
+        flex: none;
+        font-family: inherit;
+        font-size: max(14px, .46em);
+        margin-inline: 10px;
+        color: var(--window-ink);
+        opacity: .30;
+    }
+    .dialogue-script .dialogue-prelude-author {
+        min-inline-size: 0;
+        max-inline-size: 100%;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-family: inherit;
+        font-size: max(14px, .45em);
+        font-weight: var(--dialogue-base-weight);
+        line-height: 1.3;
+        letter-spacing: .10em;
+        color: var(--window-ink);
+        opacity: .43;
+        text-shadow: 0 2px 10px var(--window-shadow);
+    }
+    .dialogue-script .dialogue-prelude-episode {
+        box-sizing: border-box;
+        display: inline-flex;
+        align-items: center;
+        gap: 11px;
+        padding-inline-start: 18px;
+        max-inline-size: 100%;
+        min-inline-size: 0;
+        font-family: inherit;
+        font-size: max(15px, .44em);
+        font-weight: var(--dialogue-base-weight);
+        line-height: 1.28;
+    }
+    .dialogue-script [data-dialogue-mirror] .dialogue-prelude-episode {
+        flex-direction: row-reverse;
+        padding-inline-start: 0;
+        padding-inline-end: 18px;
+        justify-content: flex-start;
+    }
+    .dialogue-script .dialogue-prelude .dialogue-ep-thread {
+        width: 34px;
+    }
+    .dialogue-script .dialogue-prelude[data-prelude-fallback] .dialogue-prelude-title {
+        background: none;
+        filter: none;
+        font-size: max(15px, .46em);
+        font-weight: var(--dialogue-base-weight);
+        color: var(--window-meta);
+        opacity: .76;
+        text-shadow: 0 2px 10px var(--window-shadow);
+    }
     .dialogue-script .dialogue-back {
         font: inherit;
         color: inherit;
         text-shadow: 0 2px 10px var(--window-shadow);
-    }
-    .dialogue-script .dialogue-empty {
-        position: absolute;
-        inset-block-start: 50%;
-        inset-inline-start: var(--dialogue-rail-inset);
-        margin: 0;
-        font-size: .95rem;
-        color: var(--window-meta);
-        pointer-events: none;
-    }
-    .dialogue-script [data-dialogue-mirror] .dialogue-empty {
-        inset-inline-start: auto;
-        inset-inline-end: var(--dialogue-rail-inset);
     }
     .dialogue-script .dialogue-back {
         padding: 6px 14px;
@@ -771,15 +1222,58 @@ export const scriptStyles = `
     @container (height <= 390px) {
         .dialogue-script .dialogue-poster .dialogue-meta,
         .dialogue-script .dialogue-poster[data-dialogue-cover] .dialogue-meta {
-            top: 10px;
+            top: 0;
             left: 16px;
             right: auto;
-            font-size: .74rem;
+            --dialogue-meta-drop: 10px;
+            padding: var(--dialogue-meta-drop) 0 0;
+            gap: 0;
+            max-inline-size: min(64vw, 440px);
+            font-size: .92rem;
             grid-area: auto;
         }
         .dialogue-script .dialogue-poster[data-dialogue-mirror] .dialogue-meta {
             left: auto;
             right: 16px;
+        }
+        .dialogue-script .dialogue-meta-work-row {
+            padding-inline-start: 18px;
+        }
+        .dialogue-script [data-dialogue-mirror] .dialogue-meta-work-row {
+            padding-inline-start: 0;
+            padding-inline-end: 18px;
+        }
+        .dialogue-script .dialogue-meta-pendant-tassel {
+            height: 14px;
+        }
+        .dialogue-script .dialogue-meta-pendant-bead {
+            display: none;
+        }
+        .dialogue-script .dialogue-meta-episode {
+            margin-block-start: 4px;
+            padding-inline-start: 24px;
+            gap: 6px;
+        }
+        .dialogue-script [data-dialogue-mirror] .dialogue-meta-episode {
+            padding-inline-start: 0;
+            padding-inline-end: 24px;
+        }
+        .dialogue-script .dialogue-ep-thread {
+            width: 16px;
+        }
+        .dialogue-script .dialogue-prelude {
+            padding: 0 0 0 22px;
+            gap: 6px;
+        }
+        .dialogue-script [data-dialogue-mirror] .dialogue-prelude {
+            padding: 0 22px 0 0;
+        }
+        .dialogue-script .dialogue-prelude-episode {
+            padding-inline-start: 12px;
+        }
+        .dialogue-script [data-dialogue-mirror] .dialogue-prelude-episode {
+            padding-inline-start: 0;
+            padding-inline-end: 12px;
         }
         .dialogue-script .dialogue-poster .dialogue-column {
             --dialogue-rail-inset: 12px;

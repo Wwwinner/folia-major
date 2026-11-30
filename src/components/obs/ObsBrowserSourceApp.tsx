@@ -212,6 +212,7 @@ const ObsBrowserSourceApp: React.FC = () => {
                 songTitle={config.song?.name}
                 songArtist={config.songArtist}
                 songAlbum={config.songAlbum}
+                songKind={config.songKind ?? null}
                 coverUrl={config.coverUrl}
                 showText={true}
                 seed={config.seed}

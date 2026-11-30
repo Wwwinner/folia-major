@@ -8,8 +8,16 @@ import {
 } from '../../../dev/folium/dialogue/monetLead.mjs';
 import { isInnerVoiceSpeaker, isSameSpeaker, parseScriptLine, plainScriptLine, shouldCollapseSpeaker } from '../../../dev/folium/dialogue/dialogueScript.mjs';
 import { monetCueDuration, monetGlowEndTime, monetHistory, MONET_SCALE_EASE, MONET_SCALE_MS, monetSentenceGlow, monetType } from '../../../dev/folium/dialogue/monetType.mjs';
-import { computeScriptTrackLayout, resolveEnterStartY, resolveScriptGap } from '../../../dev/folium/dialogue/scriptTrackLayout.mjs';
-import { SPOTLIGHT_LIGHT, createSpotlightSampler, parseColorRgb, resolveRoomPalette, sampleSpotlight2D, windowHistory } from '../../../dev/folium/dialogue/windowLighting.mjs';
+import { computeScriptTrackLayout, resolveEnterStartY, resolveScriptGap, resolveScriptTrackMeta } from '../../../dev/folium/dialogue/scriptTrackLayout.mjs';
+import {
+    SPOTLIGHT_LIGHT,
+    createSpotlightSampler,
+    deriveCoverAtmosphere,
+    extractCoverToneFromPixels,
+    resolveRoomPalette,
+    sampleSpotlight2D,
+    windowHistory,
+} from '../../../dev/folium/dialogue/windowLighting.mjs';
 
 // 对白重叠与回看不能依赖当前那一条歌词，尤其是长 cue 跨过渲染窗口时。
 const cue = (fullText: string, startTime: number, endTime: number, renderEndTime?: number) => ({
@@ -428,26 +436,55 @@ describe('Script layout history & window size', () => {
 });
 
 describe('Nocturnal window lighting & palette helpers', () => {
-    it('parses hex, rgb, and hsl colors safely with fallback on invalid values', () => {
-        expect(parseColorRgb('#ff8000')).toEqual([1, 128 / 255, 0]);
-        expect(parseColorRgb('#0f8')).toEqual([0, 1, 136 / 255]);
-        expect(parseColorRgb('rgb(51, 102, 153)')).toEqual([0.2, 0.4, 0.6]);
-        expect(parseColorRgb('hsl(0, 100%, 50%)')).toEqual([1, 0, 0]);
-        expect(parseColorRgb('not-a-color', [0.1, 0.2, 0.3])).toEqual([0.1, 0.2, 0.3]);
-    });
+    it('resolves curated night and daylight palettes and integrates cover atmosphere only in daylight', () => {
+        const night = resolveRoomPalette(false);
+        expect(night.isDaylight).toBe(false);
+        expect(night.beamWarm[0]).toBeGreaterThan(night.beamWarm[2]);
 
-    it('resolves warm room default palette and adapts follow-theme daylight/dark modes', () => {
-        const warm = resolveRoomPalette('warmRoom', { isDaylight: true, backgroundColor: '#ffffff' });
-        expect(warm.isDaylight).toBe(false);
-        expect(warm.beamWarm[0]).toBeGreaterThan(warm.beamWarm[2]);
-
-        const day = resolveRoomPalette('theme', { isDaylight: true, backgroundColor: '#f5f2eb', primaryColor: '#1e1b18', accentColor: '#c48a4a' });
+        const day = resolveRoomPalette(true);
         expect(day.isDaylight).toBe(true);
-        expect(day.wallMid[0]).toBeGreaterThan(0.7);
+        expect(day.wallMid[0]).toBeGreaterThan(0.85);
+        expect(day.wallShadow[0]).toBeGreaterThan(0.80);
+        expect(day.waveGlowCss).toBe('transparent');
+        expect(day.haloInnerCss.endsWith('/ 0)')).toBe(true);
+        expect(day.haloOuterCss.endsWith('/ 0)')).toBe(true);
 
-        const dark = resolveRoomPalette('theme', { isDaylight: false, backgroundColor: '#101828', primaryColor: '#f4f6fa', accentColor: '#6da8ff' });
-        expect(dark.isDaylight).toBe(false);
-        expect(dark.wallShadow[0]).toBeLessThan(0.25);
+        const whiteAtmos = deriveCoverAtmosphere([1, 1, 1], [0.95, 0.96, 0.98]);
+        expect(Math.min(...whiteAtmos.mistA, ...whiteAtmos.mistB, ...whiteAtmos.mistC)).toBeGreaterThan(0.72);
+        const whiteInkLuma = 0.2126 * whiteAtmos.inkAccent[0] + 0.7152 * whiteAtmos.inkAccent[1] + 0.0722 * whiteAtmos.inkAccent[2];
+        expect(whiteInkLuma).toBeLessThanOrEqual(0.43);
+
+        const dualPixels = new Uint8Array(16 * 16 * 4);
+        for (let y = 0; y < 16; y++) {
+            for (let x = 0; x < 16; x++) {
+                const i = (y * 16 + x) * 4;
+                if (x < 8) {
+                    dualPixels[i] = 48;
+                    dualPixels[i + 1] = 112;
+                    dualPixels[i + 2] = 196;
+                } else {
+                    dualPixels[i] = 218;
+                    dualPixels[i + 1] = 126;
+                    dualPixels[i + 2] = 74;
+                }
+                dualPixels[i + 3] = 255;
+            }
+        }
+        const extracted = extractCoverToneFromPixels(dualPixels, 16, 16);
+        expect(extracted).not.toBeNull();
+        expect(extracted!.mistA[2]).toBeGreaterThan(extracted!.mistA[0]);
+        expect(extracted!.mistB[0]).toBeGreaterThan(extracted!.mistB[2]);
+        expect(extractCoverToneFromPixels(new Uint8Array(16 * 16 * 4), 16, 16)).toBeNull();
+
+        const dayWithCover = resolveRoomPalette(true, extracted);
+        expect(dayWithCover.mistA).toEqual(extracted!.mistA);
+        expect(dayWithCover.mistB).toEqual(extracted!.mistB);
+        expect(dayWithCover.mistC).toEqual(extracted!.mistC);
+        expect(dayWithCover.speakerCss).not.toBe(day.speakerCss);
+        expect(dayWithCover.coverShadowCss).not.toBe(day.coverShadowCss);
+
+        const nightWithCover = resolveRoomPalette(false, extracted);
+        expect(nightWithCover.speakerCss).toBe(night.speakerCss);
     });
 
     it('mirrors spotlight symmetrically, preserves dark corners, drifts over time, and breathes with audio', () => {
@@ -656,5 +693,147 @@ describe('Script per-line track layout & scale spring', () => {
             prevHeight: 320,
             gap: 22,
         })).toBe(636);
+    });
+
+    it('resolves audio-drama episodes, regular songs, deduplication, and empty fallback safely', () => {
+        expect(resolveScriptTrackMeta({ title: '01.买两条鱼', album: '蝴蝶光晕', artist: '原创', kind: 'episode' })).toEqual({
+            isEpisode: true,
+            work: '蝴蝶光晕',
+            author: '原创',
+            episode: '01.买两条鱼',
+            episodeIndex: '01',
+            episodeTitle: '买两条鱼',
+            isFallback: false,
+        });
+        expect(resolveScriptTrackMeta({ title: '情感预告', album: '蝴蝶光晕', artist: '原创', kind: 'episode' })).toEqual({
+            isEpisode: true,
+            work: '蝴蝶光晕',
+            author: '原创',
+            episode: '情感预告',
+            episodeIndex: '',
+            episodeTitle: '情感预告',
+            isFallback: false,
+        });
+        expect(resolveScriptTrackMeta({ title: '第一集', album: '蛊不知', artist: '可以ke1' })).toEqual({
+            isEpisode: true,
+            work: '蛊不知',
+            author: '可以ke1',
+            episode: '第一集',
+            episodeIndex: '',
+            episodeTitle: '第一集',
+            isFallback: false,
+        });
+        expect(resolveScriptTrackMeta({ title: '第一集：端午桥边', album: '蛊不知', artist: '可以ke1' })).toEqual({
+            isEpisode: true,
+            work: '蛊不知',
+            author: '可以ke1',
+            episode: '第一集：端午桥边',
+            episodeIndex: '第一集',
+            episodeTitle: '端午桥边',
+            isFallback: false,
+        });
+        expect(resolveScriptTrackMeta({ title: '预告', album: '白昼流星', artist: '夏慕青 / 苏俏' })).toEqual({
+            isEpisode: true,
+            work: '白昼流星',
+            author: '夏慕青 / 苏俏',
+            episode: '预告',
+            episodeIndex: '',
+            episodeTitle: '预告',
+            isFallback: false,
+        });
+        expect(resolveScriptTrackMeta({ title: 'EP01 雨夜', album: 'Starlight', artist: 'Cast' })).toEqual({
+            isEpisode: true,
+            work: 'Starlight',
+            author: 'Cast',
+            episode: 'EP01 雨夜',
+            episodeIndex: 'EP01',
+            episodeTitle: '雨夜',
+            isFallback: false,
+        });
+        expect(resolveScriptTrackMeta({ title: '晚安语音', album: '蝴蝶光晕', artist: '原创', kind: 'episode' })).toEqual({
+            isEpisode: true,
+            work: '蝴蝶光晕',
+            author: '原创',
+            episode: '晚安语音',
+            episodeIndex: '',
+            episodeTitle: '晚安语音',
+            isFallback: false,
+        });
+        expect(resolveScriptTrackMeta({ title: '情感预告', album: '情感预告', artist: '原创', kind: 'episode' })).toEqual({
+            isEpisode: false,
+            work: '情感预告',
+            author: '原创',
+            episode: '',
+            episodeIndex: '',
+            episodeTitle: '',
+            isFallback: false,
+        });
+        expect(resolveScriptTrackMeta({ title: '第一集', album: '某作品', artist: '作者', kind: 'video' })).toEqual({
+            isEpisode: false,
+            work: '第一集',
+            author: '作者',
+            episode: '《某作品》',
+            episodeIndex: '',
+            episodeTitle: '《某作品》',
+            isFallback: false,
+        });
+
+        expect(resolveScriptTrackMeta({ title: '疑心病', album: '从小到大', artist: '任然' })).toEqual({
+            isEpisode: false,
+            work: '疑心病',
+            author: '任然',
+            episode: '《从小到大》',
+            episodeIndex: '',
+            episodeTitle: '《从小到大》',
+            isFallback: false,
+        });
+        expect(resolveScriptTrackMeta({ title: '疑心病', album: '《从小到大》', artist: '任然' })).toEqual({
+            isEpisode: false,
+            work: '疑心病',
+            author: '任然',
+            episode: '《从小到大》',
+            episodeIndex: '',
+            episodeTitle: '《从小到大》',
+            isFallback: false,
+        });
+        expect(resolveScriptTrackMeta({ title: '疑心病', album: '疑心病', artist: '任然' })).toEqual({
+            isEpisode: false,
+            work: '疑心病',
+            author: '任然',
+            episode: '',
+            episodeIndex: '',
+            episodeTitle: '',
+            isFallback: false,
+        });
+        expect(resolveScriptTrackMeta({ title: '第一集', album: '蛊不知', artist: '蛊不知' })).toEqual({
+            isEpisode: true,
+            work: '蛊不知',
+            author: '',
+            episode: '第一集',
+            episodeIndex: '',
+            episodeTitle: '第一集',
+            isFallback: false,
+        });
+
+        expect(resolveScriptTrackMeta({ title: '情感预告', album: '蝴蝶光晕', artist: '原创' }).isEpisode).toBe(true);
+        expect(resolveScriptTrackMeta({ title: '杀青花絮', album: '蝴蝶光晕', artist: '原创' }).isEpisode).toBe(true);
+        expect(resolveScriptTrackMeta({ title: '七夕小剧场', album: '蝴蝶光晕', artist: '原创' }).isEpisode).toBe(true);
+        expect(resolveScriptTrackMeta({ title: '角色PV', album: '蝴蝶光晕', artist: '原创' }).isEpisode).toBe(true);
+        expect(resolveScriptTrackMeta({ title: '完结FT', album: '蝴蝶光晕', artist: '原创' }).isEpisode).toBe(true);
+        expect(resolveScriptTrackMeta({ title: '爱的预告', album: '某专辑', artist: '歌手' }).isEpisode).toBe(false);
+        expect(resolveScriptTrackMeta({ title: '第一天', album: '完美的一天', artist: '孙燕姿' }).isEpisode).toBe(false);
+        expect(resolveScriptTrackMeta({ title: 'GIFT', album: 'Album', artist: 'Artist' }).isEpisode).toBe(false);
+        expect(resolveScriptTrackMeta({ title: 'DRIFT', album: 'Album', artist: 'Artist' }).isEpisode).toBe(false);
+        expect(resolveScriptTrackMeta({ title: 'ft. Jay', album: 'Album', artist: 'Artist' }).isEpisode).toBe(false);
+
+        expect(resolveScriptTrackMeta({}, '等待对白开始')).toEqual({
+            isEpisode: false,
+            work: '等待对白开始',
+            author: '',
+            episode: '',
+            episodeIndex: '',
+            episodeTitle: '',
+            isFallback: true,
+        });
     });
 });

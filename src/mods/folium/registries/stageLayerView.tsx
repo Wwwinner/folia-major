@@ -94,6 +94,7 @@ const FoliumStageLayer: React.FC<{
         songTitle: song?.name ?? null,
         songArtist: (song?.artists ?? []).map((artist) => artist?.name).filter(Boolean).join(' / ') || null,
         songAlbum: song?.album?.name ?? null,
+        songKind: song?.itemKind ?? null,
         staticMode: false,
         // Same seed rule as builtin modes (buildVisualizerTheme), minus the per-mode
         // fallback: a stage layer belongs to no mode.

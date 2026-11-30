@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Line, SongResult, Theme } from '@/types';
-import { fromFoliumLines, toFoliumLines, toFoliumPlaybackFailureReason, toFoliumSong, toFoliumTheme } from '@/mods/folium/dto';
+import { fromFoliumLines, toFoliumLines, toFoliumPlaybackFailureReason, toFoliumSong, toFoliumSongFromMeta, toFoliumTheme } from '@/mods/folium/dto';
 import type { OnlineFailureCaseId } from '@/types/onlineMusic';
 import { FOLIUM_LYRICS_HELPERS, FOLIUM_THEME_HELPERS } from '@/mods/folium/sharedHelpers';
 import { buildLineRenderHints, getLineRenderEndTime, getLineRenderHints } from '@/utils/lyrics/renderHints';
@@ -203,6 +203,32 @@ describe('toFoliumSong', () => {
         expect(toFoliumSong(song)).toEqual({ id: '42', title: 'Song', artist: 'A / B', album: 'Album', source: 'netease', ref: expect.any(String) });
         expect(toFoliumSong(song)!.ref).toBe(toFoliumSong(song)!.ref);
         expect(toFoliumSong(null)).toBeNull();
+    });
+
+    it('preserves non-song itemKind as FoliumSong.kind while omitting ordinary songs', () => {
+        const episode = {
+            id: 'ep-1',
+            name: '情感预告',
+            artists: [{ id: 1, name: '原创' }],
+            album: { id: 3, name: '蝴蝶光晕' },
+            durationMs: 1000,
+            itemKind: 'episode',
+        } as unknown as SongResult;
+        expect(toFoliumSong(episode)).toMatchObject({ title: '情感预告', album: '蝴蝶光晕', kind: 'episode' });
+        expect(toFoliumSong({ ...episode, itemKind: 'song' } as unknown as SongResult)).not.toHaveProperty('kind');
+
+        expect(toFoliumSongFromMeta('情感预告', '原创', '蝴蝶光晕', 'episode')).toEqual({
+            id: null,
+            title: '情感预告',
+            artist: '原创',
+            album: '蝴蝶光晕',
+            source: null,
+            ref: null,
+            kind: 'episode',
+        });
+        expect(toFoliumSongFromMeta('Song', 'Artist', 'Album', 'song')).not.toHaveProperty('kind');
+        expect(toFoliumSongFromMeta('Song', 'Artist', 'Album', null)).not.toHaveProperty('kind');
+        expect(toFoliumSongFromMeta(null, null, 'Album', 'episode')).toBeNull();
     });
 });
 

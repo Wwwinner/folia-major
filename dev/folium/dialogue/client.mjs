@@ -829,10 +829,6 @@ export default function activate(folium) {
         settingsPanel: (container, ctx) => mountSettingsPanel(container, ctx, folium, portraitImage),
         settings: [
             ...baseSettings.slice(0, 5),
-            { key: 'colorMode', type: 'select', defaultValue: 'warmRoom', options: [
-                { value: 'warmRoom', label: { 'zh-CN': '深夜暖灯', 'zh-TW': '深夜暖燈', en: 'Warm lamp', in: 'Lampu hangat' } },
-                { value: 'theme', label: { 'zh-CN': '跟随主题', 'zh-TW': '跟隨主題', en: 'Follow theme', in: 'Ikuti tema' } },
-            ], label: { 'zh-CN': '房间光色', 'zh-TW': '房間光色', en: 'Room lighting', in: 'Pencahayaan ruang' } },
             { key: 'foliageShadow', type: 'boolean', defaultValue: false,
                 label: { 'zh-CN': '左下叶影', 'zh-TW': '左下葉影', en: 'Foliage shadow', in: 'Bayangan daun' } },
             { key: 'scriptFormatting', type: 'boolean', defaultValue: true,

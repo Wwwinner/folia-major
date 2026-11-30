@@ -161,6 +161,7 @@ export const useVisualizerRendererModel = ({
         songTitle: displaySong?.name,
         songArtist,
         songAlbum,
+        songKind: displaySong?.itemKind ?? null,
         coverUrl: displayCoverUrl,
         showText: resolveVisualizerShowText({ currentView, isSettingsModalOpen, isPanelOpen, backdropLyrics }),
         seed,

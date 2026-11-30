@@ -43,6 +43,7 @@ export interface ObsBrowserSourceConfig {
     song: Pick<SongResult, 'id' | 'name'> | null;
     songArtist: string | null;
     songAlbum: string | null;
+    songKind?: string | null;
     coverUrl: string | null;
     lyrics: LyricData | null;
     theme: Theme;

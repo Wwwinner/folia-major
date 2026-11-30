@@ -42,6 +42,7 @@ export const useVisualizerSongHandoff = (
             songTitle: song.name,
             songArtist: getSongArtistLabel(song) || null,
             songAlbum: getSongAlbumLabel(song) || null,
+            songKind: song.itemKind ?? null,
             coverUrl,
             theme: themes.theme,
             subtitleTheme: themes.subtitleTheme,

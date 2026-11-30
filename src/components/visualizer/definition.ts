@@ -52,6 +52,7 @@ export interface VisualizerSongHandoff {
     songTitle?: string | null;
     songArtist?: string | null;
     songAlbum?: string | null;
+    songKind?: string | null;
     coverUrl?: string | null;
     /** The incoming song's theme, once it has come: the props keep the song on screen's until the blend settles. */
     theme: Theme;
@@ -77,6 +78,7 @@ export interface VisualizerSharedProps {
     songTitle?: string | null;
     songArtist?: string | null;
     songAlbum?: string | null;
+    songKind?: string | null;
     coverUrl?: string | null;
     /**
      * Tempera canvas images shipped inline by the OBS overlay. That page is a separate browsing

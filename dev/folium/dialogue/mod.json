@@ -7,5 +7,6 @@
     "description": "提供莫奈风「对白」与「台本」（深夜窗影光室 WebGL2 物理光照 + 52% 防剧透剧本排版）两种歌词样式。",
     "client": "client.mjs",
     "locales": "locales",
+    "assets": "assets",
     "permissions": ["playback.control", "filesystem.data", "visualizer.mode"]
 }

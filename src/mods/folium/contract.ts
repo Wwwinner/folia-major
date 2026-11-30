@@ -17,7 +17,7 @@
 import type { FoliumI18nService, FoliumSourcesService } from './sources/contract';
 
 /** The Folium version this host implements; mods read it at runtime as `folium.host.folium`. */
-export const FOLIUM_VERSION = Object.freeze({ major: 2, minor: 1 });
+export const FOLIUM_VERSION = Object.freeze({ major: 2, minor: 2 });
 
 /** `modid:name`, like a Forge ResourceLocation. The mod id part is added by the host. */
 export type FoliumId = string;
@@ -230,6 +230,11 @@ export interface FoliumSong {
      * DTO was not built from a host song.
      */
     ref: string | null;
+    /**
+     * Folium 2.2: the source's item kind (`FoliumSourceSong.kind`, e.g. `'episode'`), omitted for ordinary
+     * songs and items without one.
+     */
+    kind?: string;
 }
 
 /** The host player state. */

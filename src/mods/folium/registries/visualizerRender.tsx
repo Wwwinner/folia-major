@@ -91,6 +91,7 @@ const FoliumVisualizerStage: React.FC<{
         songTitle: props.songTitle ?? null,
         songArtist: props.songArtist ?? null,
         songAlbum: props.songAlbum ?? null,
+        songKind: props.songKind ?? null,
         staticMode: Boolean(props.staticMode),
         seed: props.seed,
         isPreview: Boolean(props.isPreviewMode),

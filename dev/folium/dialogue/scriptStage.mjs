@@ -9,8 +9,8 @@ import {
     monetType,
 } from './monetType.mjs';
 import { resolveLeadApproach, selectNextLeadTarget } from './monetLead.mjs';
-import { resolveRoomPalette, windowHistory } from './windowLighting.mjs';
-import { computeScriptTrackLayout, resolveEnterStartY, resolveScriptGap } from './scriptTrackLayout.mjs';
+import { getCachedCoverAtmosphere, resolveRoomPalette, sampleCoverAtmosphere, windowHistory } from './windowLighting.mjs';
+import { computeScriptTrackLayout, resolveEnterStartY, resolveScriptGap, resolveScriptTrackMeta } from './scriptTrackLayout.mjs';
 import { mountCoverLightOverlay, mountWindowBackdrop } from './windowBackdrop.mjs';
 import { mountWindowWaveform } from './windowWaveform.mjs';
 import { createMonetCover } from './monetCover.mjs';
@@ -20,6 +20,18 @@ const HAS_NON_ASCII = /[^\x00-\x7F]/;
 const REVIEW_IDLE_MS = 1800;
 const WINDOW_FOLLOW_HISTORY = 2;
 const WINDOW_REVIEW_HISTORY = 11;
+/** 构建垂落光丝与珍珠吊坠装饰节点（纯 CSS 渲染，无内联 SVG）。 */
+function createPendant(prefix) {
+    const wrap = document.createElement('span');
+    wrap.className = `${prefix}-pendant`;
+    wrap.setAttribute('aria-hidden', 'true');
+    for (const part of ['thread', 'pearl', 'tassel', 'bead']) {
+        const node = document.createElement('span');
+        node.className = `${prefix}-pendant-${part}`;
+        wrap.append(node);
+    }
+    return wrap;
+}
 
 function renderSegments(target, parsed, colorRanges, applyColors) {
     target.replaceChildren();
@@ -63,12 +75,6 @@ function renderSegments(target, parsed, colorRanges, applyColors) {
     }
 }
 
-function formatCounter(current, total) {
-    if (total <= 0 || current <= 0) return '';
-    const pad = Math.max(2, String(total).length);
-    return `${String(current).padStart(pad, '0')} / ${String(total).padStart(pad, '0')}`;
-}
-
 export function mountScript(folium, container, ctx, portraitImage, liveCover) {
     const timeline = buildTimeline(ctx.lines);
     const { cues, starts } = timeline;
@@ -97,24 +103,58 @@ export function mountScript(folium, container, ctx, portraitImage, liveCover) {
     const poster = document.createElement('div');
     poster.className = 'dialogue-poster';
 
-    // 极简左上剧集眉标（深夜回响 · 14 / 36）
+    // 顶边垂落光丝吊坠报头（完全保留主题字体；第一行：作品名 · 作者；第二行：阶梯错落丝线 + 集数）
+    const trackMeta = resolveScriptTrackMeta(ctx.song, folium.i18n.text(cues.length ? 'waiting' : 'empty'));
+    const hasHeaderMeta = !trackMeta.isFallback && Boolean(trackMeta.work || trackMeta.author || trackMeta.episode);
     const header = document.createElement('header');
     header.className = 'dialogue-meta';
-    const titleValue = ctx.song?.title?.trim() || ctx.song?.artist?.trim() || '';
+    header.toggleAttribute('data-meta-episode', trackMeta.isEpisode);
+
+    const headerPendant = createPendant('dialogue-meta');
+
+    const headerWorkRow = document.createElement('div');
+    headerWorkRow.className = 'dialogue-meta-work-row';
     const titleNode = document.createElement('h2');
     titleNode.className = 'dialogue-title';
-    titleNode.textContent = titleValue;
-    titleNode.hidden = !titleValue;
-    const sepNode = document.createElement('span');
-    sepNode.className = 'dialogue-meta-sep';
-    sepNode.setAttribute('aria-hidden', 'true');
-    sepNode.textContent = '·';
-    sepNode.hidden = true;
-    const counter = document.createElement('p');
-    counter.className = 'dialogue-counter';
-    counter.hidden = true;
-    header.append(titleNode, sepNode, counter);
-    header.hidden = !titleValue;
+    titleNode.dir = 'auto';
+    titleNode.textContent = trackMeta.isFallback ? '' : trackMeta.work;
+    titleNode.hidden = trackMeta.isFallback || !trackMeta.work;
+    const headerWorkSep = document.createElement('span');
+    headerWorkSep.className = 'dialogue-meta-work-sep';
+    headerWorkSep.setAttribute('aria-hidden', 'true');
+    headerWorkSep.textContent = '·';
+    headerWorkSep.hidden = trackMeta.isFallback || !trackMeta.work || !trackMeta.author;
+    const headerAuthor = document.createElement('span');
+    headerAuthor.className = 'dialogue-meta-author';
+    headerAuthor.dir = 'auto';
+    headerAuthor.textContent = trackMeta.isFallback ? '' : trackMeta.author;
+    headerAuthor.hidden = trackMeta.isFallback || !trackMeta.author;
+    headerWorkRow.append(titleNode, headerWorkSep, headerAuthor);
+    headerWorkRow.hidden = trackMeta.isFallback || (!trackMeta.work && !trackMeta.author);
+
+    const headerEpisodeRow = document.createElement('div');
+    headerEpisodeRow.className = 'dialogue-meta-episode';
+    const headerEpThread = document.createElement('span');
+    headerEpThread.className = 'dialogue-ep-thread';
+    headerEpThread.setAttribute('aria-hidden', 'true');
+    const headerEpIndex = document.createElement('span');
+    headerEpIndex.className = 'dialogue-meta-ep-index';
+    headerEpIndex.textContent = trackMeta.episodeIndex;
+    headerEpIndex.hidden = !trackMeta.episodeIndex;
+    const headerEpSep = document.createElement('span');
+    headerEpSep.className = 'dialogue-meta-ep-sep';
+    headerEpSep.setAttribute('aria-hidden', 'true');
+    headerEpSep.textContent = '·';
+    headerEpSep.hidden = !trackMeta.episodeIndex || !trackMeta.episodeTitle;
+    const headerEpTitle = document.createElement('span');
+    headerEpTitle.className = 'dialogue-meta-ep-title';
+    headerEpTitle.dir = 'auto';
+    headerEpTitle.textContent = trackMeta.episodeTitle;
+    headerEpisodeRow.append(headerEpThread, headerEpIndex, headerEpSep, headerEpTitle);
+    headerEpisodeRow.hidden = trackMeta.isFallback || !trackMeta.episode;
+
+    header.append(headerPendant, headerWorkRow, headerEpisodeRow);
+    header.hidden = !hasHeaderMeta;
 
     const column = document.createElement('div');
     column.className = 'dialogue-column';
@@ -140,10 +180,55 @@ export function mountScript(folium, container, ctx, portraitImage, liveCover) {
     waveformWrap.append(waveformCanvas, waveformHairline);
     const waveform = mountWindowWaveform(waveformCanvas, ctx);
 
-    const empty = document.createElement('p');
-    empty.className = 'dialogue-empty';
-    empty.textContent = folium.i18n.text(cues.length ? 'waiting' : 'empty');
-    viewport.append(stack, waveformWrap, empty);
+    const prelude = document.createElement('div');
+    prelude.className = 'dialogue-prelude';
+    prelude.toggleAttribute('data-prelude-fallback', trackMeta.isFallback);
+    prelude.toggleAttribute('data-prelude-episode', trackMeta.isEpisode);
+
+    const preludePendant = createPendant('dialogue-prelude');
+    preludePendant.hidden = trackMeta.isFallback;
+
+    const preludeHead = document.createElement('div');
+    preludeHead.className = 'dialogue-prelude-head';
+    const preludeTitle = document.createElement('p');
+    preludeTitle.className = 'dialogue-prelude-title';
+    preludeTitle.dir = 'auto';
+    preludeTitle.textContent = trackMeta.work;
+    const preludeWorkSep = document.createElement('span');
+    preludeWorkSep.className = 'dialogue-prelude-work-sep';
+    preludeWorkSep.setAttribute('aria-hidden', 'true');
+    preludeWorkSep.textContent = '·';
+    preludeWorkSep.hidden = trackMeta.isFallback || !trackMeta.work || !trackMeta.author;
+    const preludeAuthor = document.createElement('span');
+    preludeAuthor.className = 'dialogue-prelude-author';
+    preludeAuthor.dir = 'auto';
+    preludeAuthor.textContent = trackMeta.author;
+    preludeAuthor.hidden = trackMeta.isFallback || !trackMeta.author;
+    preludeHead.append(preludeTitle, preludeWorkSep, preludeAuthor);
+
+    const preludeEpisodeRow = document.createElement('div');
+    preludeEpisodeRow.className = 'dialogue-prelude-episode';
+    const preludeEpThread = document.createElement('span');
+    preludeEpThread.className = 'dialogue-ep-thread';
+    preludeEpThread.setAttribute('aria-hidden', 'true');
+    const preludeEpIndex = document.createElement('span');
+    preludeEpIndex.className = 'dialogue-prelude-ep-index';
+    preludeEpIndex.textContent = trackMeta.episodeIndex;
+    preludeEpIndex.hidden = !trackMeta.episodeIndex;
+    const preludeEpSep = document.createElement('span');
+    preludeEpSep.className = 'dialogue-prelude-ep-sep';
+    preludeEpSep.setAttribute('aria-hidden', 'true');
+    preludeEpSep.textContent = '·';
+    preludeEpSep.hidden = !trackMeta.episodeIndex || !trackMeta.episodeTitle;
+    const preludeEpTitle = document.createElement('span');
+    preludeEpTitle.className = 'dialogue-prelude-ep-title';
+    preludeEpTitle.dir = 'auto';
+    preludeEpTitle.textContent = trackMeta.episodeTitle;
+    preludeEpisodeRow.append(preludeEpThread, preludeEpIndex, preludeEpSep, preludeEpTitle);
+    preludeEpisodeRow.hidden = trackMeta.isFallback || !trackMeta.episode;
+
+    prelude.append(preludePendant, preludeHead, preludeEpisodeRow);
+    viewport.append(stack, prelude, waveformWrap);
 
     column.append(viewport);
 
@@ -227,12 +312,19 @@ export function mountScript(folium, container, ctx, portraitImage, liveCover) {
     let currentRoomFont = 36;
     let waveformY = null;
     let waveformAnim = null;
+    let preludeY = null;
+    let preludeAnim = null;
+    let preludeVisible = false;
+    let headerAnim = null;
     let glowRows = [];
     let nextLeadTarget = null;
     let inactiveScale = 0.72;
     let theme;
-    let palette = resolveRoomPalette('warmRoom', {});
-    let colorMode;
+    let palette = resolveRoomPalette(false);
+    let sampledCoverUrl = null;
+    let coverAtmosphere = null;
+    let coverSampleToken = 0;
+    let isDaylight = false;
     let foliageShadow;
     let scale;
     let subtitleScale;
@@ -391,6 +483,26 @@ export function mountScript(folium, container, ctx, portraitImage, liveCover) {
         exitingRows.clear();
     };
 
+    const cancelPreludeMotion = () => {
+        const anim = preludeAnim;
+        preludeAnim = null;
+        if (anim) {
+            anim.onfinish = null;
+            anim.oncancel = null;
+            anim.cancel();
+        }
+        prelude.removeAttribute('data-prelude-exiting');
+        if (!preludeVisible) {
+            prelude.hidden = true;
+            preludeY = null;
+        }
+    };
+
+    const cancelHeaderMotion = () => {
+        headerAnim?.cancel();
+        headerAnim = null;
+    };
+
     const stopRowAnimations = row => {
         row.moveAnim?.cancel();
         row.moveAnim = null;
@@ -450,6 +562,7 @@ export function mountScript(folium, container, ctx, portraitImage, liveCover) {
     };
 
     const applyPaletteVars = () => {
+        root.toggleAttribute('data-window-daylight', Boolean(palette.isDaylight));
         root.style.setProperty('--window-bg', palette.bgCss);
         root.style.setProperty('--window-ink', palette.inkCss);
         root.style.setProperty('--window-secondary', palette.secondaryCss);
@@ -462,6 +575,7 @@ export function mountScript(folium, container, ctx, portraitImage, liveCover) {
         root.style.setProperty('--window-wave-core', palette.waveCoreCss);
         root.style.setProperty('--window-wave-rail', palette.waveRailCss);
         root.style.setProperty('--window-cover-rim', palette.coverRimCss);
+        root.style.setProperty('--window-cover-shadow', palette.coverShadowCss);
     };
 
     const updateRowScript = (row, useScriptFormatting, colors) => {
@@ -554,6 +668,9 @@ export function mountScript(folium, container, ctx, portraitImage, liveCover) {
         const prevWaveY = shouldAnimate && waveformY !== null
             ? readCurrentY(waveformWrap, waveformAnim, waveformY)
             : waveformY;
+        const prevPreludeY = shouldAnimate && preludeVisible && preludeY !== null
+            ? readCurrentY(prelude, preludeAnim, preludeY)
+            : preludeY;
 
         // 阶段二：处理离场行、创建/更新在场行（译文退场转为兄弟 ghost，不改变文档流高度）。
         if (!shouldAnimate) clearExitingRows();
@@ -793,19 +910,30 @@ export function mountScript(folium, container, ctx, portraitImage, liveCover) {
             }
         }
 
-        empty.hidden = started > 0;
-        const counterText = started > 0 ? formatCounter(anchor + 1, cues.length) : '';
-        counter.textContent = counterText;
-        counter.hidden = !counterText;
-        sepNode.hidden = !titleValue || !counterText;
-        header.hidden = !titleValue && !counterText;
+        const showPrelude = started === 0;
+        const wasHeaderHidden = header.hidden;
+        header.hidden = showPrelude || !hasHeaderMeta;
+        if (shouldAnimate && wasHeaderHidden && !header.hidden) {
+            cancelHeaderMotion();
+            header.setAttribute('data-meta-handoff', '');
+            const anim = header.animate(
+                [{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'translateY(0)' }],
+                { duration: 380, easing: 'cubic-bezier(.32,.72,0,1)' },
+            );
+            headerAnim = anim;
+            anim.onfinish = () => { if (headerAnim === anim) headerAnim = null; };
+            anim.oncancel = () => { if (headerAnim === anim) headerAnim = null; };
+        } else if (header.hidden || !shouldAnimate) {
+            cancelHeaderMotion();
+        }
 
         if (review === null && focused === back) viewport.focus({ preventScroll: true });
         back.hidden = review === null;
         footer.hidden = back.hidden && description.hidden;
 
-        nextLeadTarget = selectNextLeadTarget(cues, started, review);
-        const showWaveCanvas = started > 0 && review === null && audioStyle !== 'none';
+        nextLeadTarget = selectNextLeadTarget(cues, started, review)
+            ?? (review === null && started === 0 && cues.length > 0 ? { index: 0, startTime: cues[0].line.startTime } : null);
+        const showWaveCanvas = review === null && audioStyle !== 'none';
         const showWaveHairline = Boolean(nextLeadTarget && audioStyle === 'none' && upcomingLead);
         const waveVisibilityChanged = waveformCanvas.hidden !== !showWaveCanvas;
         waveformWrap.hidden = !showWaveCanvas && !showWaveHairline;
@@ -823,6 +951,13 @@ export function mountScript(folium, container, ctx, portraitImage, liveCover) {
         const waveHeight = !waveformWrap.hidden && review === null ? (waveformWrap.offsetHeight || (compact ? 28 : 56)) : 0;
         const waveGap = compact ? 14 : Math.round(Math.min(42, Math.max(24, railHeight * 0.036)));
         viewport.style.setProperty('--dialogue-rail-height', `${railHeight}px`);
+        if (showPrelude) {
+            cancelPreludeMotion();
+            prelude.hidden = false;
+            prelude.style.removeProperty('opacity');
+            prelude.style.removeProperty('filter');
+            preludeVisible = true;
+        }
         for (const measure of measures) {
             const { row, scale: rowScale, isActive } = measure;
             const rawHeight = row.text.scrollHeight * rowScale;
@@ -836,22 +971,70 @@ export function mountScript(folium, container, ctx, portraitImage, liveCover) {
                 ? row.text.offsetTop + row.lineBox.offsetTop + row.lineBox.offsetHeight / 2
                 : measure.height / 2;
         }
+        const preludeHeight = showPrelude ? Math.min(prelude.offsetHeight, railHeight) : 0;
+        const preludeCenterOffset = showPrelude ? preludeHead.offsetTop + preludeHead.offsetHeight / 2 : 0;
 
         // 阶段四：纯函数计算每行独立轨道纵坐标与声波纵坐标。
         const anchorPos = measures.findIndex(item => item.index === anchor);
-        const layout = computeScriptTrackLayout({
-            items: measures,
-            anchorPos,
-            viewportHeight: railHeight,
-            fontPx: currentRoomFont,
-            compact,
-            isReview: review !== null,
-            waveHeight,
-            waveGap,
-        });
+        const layout = showPrelude
+            ? computeScriptTrackLayout({
+                items: [{
+                    isActive: true,
+                    sameSpeaker: false,
+                    height: preludeHeight,
+                    lineCenterOffset: preludeCenterOffset,
+                }],
+                anchorPos: 0,
+                viewportHeight: railHeight,
+                fontPx: currentRoomFont,
+                compact,
+                isReview: false,
+                waveHeight,
+                waveGap,
+            })
+            : computeScriptTrackLayout({
+                items: measures,
+                anchorPos,
+                viewportHeight: railHeight,
+                fontPx: currentRoomFont,
+                compact,
+                isReview: review !== null,
+                waveHeight,
+                waveGap,
+            });
 
         // 阶段五：集中写入样式与每行独立莫奈弹簧动画。
         viewport.toggleAttribute('data-dialogue-tight', !layout.fitsMask);
+        if (showPrelude) {
+            preludeY = layout.positions[0] ?? 0;
+            prelude.style.transform = `translateY(${preludeY}px)`;
+        } else if (preludeVisible) {
+            preludeVisible = false;
+            if (shouldAnimate && Number.isFinite(prevPreludeY)) {
+                cancelPreludeMotion();
+                prelude.setAttribute('data-prelude-exiting', '');
+                const anim = prelude.animate([
+                    { opacity: 1, transform: `translateY(${prevPreludeY}px)`, filter: 'blur(0px)' },
+                    { opacity: 0, transform: `translateY(${prevPreludeY - 28}px)`, filter: 'blur(4px)' },
+                ], { duration: 320, easing: 'cubic-bezier(.32,.72,0,1)', fill: 'forwards' });
+                preludeAnim = anim;
+                const clearExit = () => {
+                    if (preludeAnim !== anim) return;
+                    preludeAnim = null;
+                    prelude.removeAttribute('data-prelude-exiting');
+                    if (!preludeVisible) {
+                        prelude.hidden = true;
+                        preludeY = null;
+                    }
+                };
+                anim.onfinish = clearExit;
+                anim.oncancel = clearExit;
+            } else {
+                cancelPreludeMotion();
+                prelude.hidden = true;
+                preludeY = null;
+            }
+        }
         for (let i = 0; i < measures.length; i++) {
             const { index, row, isNew, isActive, height, overflow, subtitleClipped, edgeFade, animateSubtitle } = measures[i];
             row.text.toggleAttribute('data-dialogue-overflow', overflow);
@@ -929,6 +1112,7 @@ export function mountScript(folium, container, ctx, portraitImage, liveCover) {
 
     function replayPoster() {
         if (poster.hidden || ctx.isPaused() || mediaMotion.matches) return;
+        header.removeAttribute('data-meta-handoff');
         viewport.setAttribute('data-dialogue-rail-replay', '');
         if (root.hasAttribute('data-dialogue-poster-motion')) {
             for (const target of [header, viewport]) {
@@ -953,6 +1137,8 @@ export function mountScript(folium, container, ctx, portraitImage, liveCover) {
         if (jump) {
             review = null;
             clearExitingRows();
+            cancelPreludeMotion();
+            cancelHeaderMotion();
             waveformAnim?.cancel();
             waveformAnim = null;
             for (const row of rows.values()) {
@@ -1079,7 +1265,7 @@ export function mountScript(folium, container, ctx, portraitImage, liveCover) {
         const firstDisplay = paused === undefined;
         const nextWordColors = settings.keywordColoring ? nextTheme.wordColors : undefined;
         const nextScriptFormatting = Boolean(settings.scriptFormatting);
-        const nextColorMode = settings.colorMode === 'theme' ? 'theme' : 'warmRoom';
+        const nextIsDaylight = Boolean(nextTheme.isDaylight);
         const nextFoliage = Boolean(settings.foliageShadow);
         const nextPaused = ctx.isPaused();
         const pauseChanged = paused !== nextPaused;
@@ -1091,7 +1277,7 @@ export function mountScript(folium, container, ctx, portraitImage, liveCover) {
         const posterVisibilityChanged = poster.hidden !== nextPosterHidden;
         const audioChanged = audioStyle !== settings.audio;
         const visibilityChanged = descriptionVisibility !== settings.descriptionVisibility;
-        const paletteChanged = firstDisplay || theme !== nextTheme || colorMode !== nextColorMode;
+        const paletteChanged = firstDisplay || isDaylight !== nextIsDaylight;
         const mirrorChanged = mirrored !== settings.mirror;
         const foliageChanged = foliageShadow !== nextFoliage;
         const renderScaleChanged = renderScale !== nextRenderScale;
@@ -1099,12 +1285,12 @@ export function mountScript(folium, container, ctx, portraitImage, liveCover) {
         const coverStyleChanged = coverStyle !== settings.cover;
 
         descriptionVisibility = settings.descriptionVisibility;
-        colorMode = nextColorMode;
+        isDaylight = nextIsDaylight;
         foliageShadow = nextFoliage;
         renderScale = nextRenderScale;
         transparentMode = nextTransparent;
 
-        const relayout = paletteChanged || scale !== nextScale || subtitleScale !== display.subtitleFontScale
+        const relayout = paletteChanged || theme !== nextTheme || scale !== nextScale || subtitleScale !== display.subtitleFontScale
             || subtitleTheme !== nextSubtitleTheme || subtitleMode !== nextSubtitleMode || reduced !== nextReduced
             || wordColors !== nextWordColors || scriptFormatting !== nextScriptFormatting
             || upcomingLead !== settings.upcomingLead || coverStyleChanged
@@ -1151,19 +1337,6 @@ export function mountScript(folium, container, ctx, portraitImage, liveCover) {
             viewport.removeAttribute('data-dialogue-rail-replay');
         }
 
-        if (paletteChanged) {
-            palette = resolveRoomPalette(colorMode, nextTheme);
-            applyPaletteVars();
-        }
-
-        const nextAnimateVisuals = roomMotion && !nextReduced && !ctx.isPreview;
-        const animateChanged = animateVisualsState !== nextAnimateVisuals;
-        animateVisualsState = nextAnimateVisuals;
-
-        if (paletteChanged || mirrorChanged || foliageChanged || animateChanged || renderScaleChanged || transparentChanged) {
-            backdrop.sync(palette, mirrored, foliageShadow, animateVisualsState, renderScale, transparentMode);
-        }
-
         const songCover = ctx.getCoverUrl();
         const customCover = portraitImage.get()?.url;
         const prefersCustom = settings.portraitSource === 'custom';
@@ -1171,10 +1344,62 @@ export function mountScript(folium, container, ctx, portraitImage, liveCover) {
         const secondary = prefersCustom ? songCover : customCover;
         const nextCover = primary && !failedCovers.has(primary) ? primary
             : secondary && !failedCovers.has(secondary) ? secondary : null;
+
+        const desiredSampleUrl = isDaylight ? nextCover : null;
+        let atmosphereChanged = false;
+        if (desiredSampleUrl !== sampledCoverUrl) {
+            sampledCoverUrl = desiredSampleUrl;
+            coverSampleToken += 1;
+            const token = coverSampleToken;
+            if (!desiredSampleUrl) {
+                if (coverAtmosphere !== null) {
+                    coverAtmosphere = null;
+                    atmosphereChanged = true;
+                }
+            } else {
+                const cachedAtmosphere = getCachedCoverAtmosphere(desiredSampleUrl);
+                if (cachedAtmosphere !== undefined) {
+                    if (coverAtmosphere !== cachedAtmosphere) {
+                        coverAtmosphere = cachedAtmosphere;
+                        atmosphereChanged = true;
+                    }
+                } else {
+                    if (coverAtmosphere !== null) {
+                        coverAtmosphere = null;
+                        atmosphereChanged = true;
+                    }
+                    void sampleCoverAtmosphere(desiredSampleUrl).then(result => {
+                        if (signal.aborted || token !== coverSampleToken) return;
+                        if (coverAtmosphere === result) return;
+                        coverAtmosphere = result;
+                        palette = resolveRoomPalette(isDaylight, coverAtmosphere);
+                        applyPaletteVars();
+                        backdrop.sync(palette, mirrored, foliageShadow, animateVisualsState, renderScale, transparentMode);
+                        syncWaveform(false);
+                        refreshCoverLight(false);
+                    });
+                }
+            }
+        }
+        const effectivePaletteChanged = paletteChanged || atmosphereChanged;
+
+        if (effectivePaletteChanged) {
+            palette = resolveRoomPalette(isDaylight, coverAtmosphere);
+            applyPaletteVars();
+        }
+
+        const nextAnimateVisuals = roomMotion && !nextReduced && !ctx.isPreview;
+        const animateChanged = animateVisualsState !== nextAnimateVisuals;
+        animateVisualsState = nextAnimateVisuals;
+
+        if (effectivePaletteChanged || mirrorChanged || foliageChanged || animateChanged || renderScaleChanged || transparentChanged) {
+            backdrop.sync(palette, mirrored, foliageShadow, animateVisualsState, renderScale, transparentMode);
+        }
+
         cover.show(nextCover, posterMotion && !nextReduced && !coverColumn.hidden, onCoverError);
 
         const nextPortraitOffset = editing ? draftOffset : portraitImage.getOffset();
-        if (firstDisplay || mirrorChanged || coverStyleChanged || posterVisibilityChanged || paletteChanged || lastPortraitOffset !== nextPortraitOffset) {
+        if (firstDisplay || mirrorChanged || coverStyleChanged || posterVisibilityChanged || effectivePaletteChanged || lastPortraitOffset !== nextPortraitOffset) {
             placePortrait(true);
         }
         syncCoverLightTimer(posterMotion && !nextReduced && !ctx.isPreview);
@@ -1192,6 +1417,7 @@ export function mountScript(folium, container, ctx, portraitImage, liveCover) {
             root.style.fontFamily = folium.theme.resolveFontStack(theme);
             root.style.fontWeight = baseWeight;
             root.style.setProperty('--dialogue-base-weight', baseWeight);
+            root.style.setProperty('--dialogue-medium-weight', String(folium.theme.resolveFontWeight(theme, 500)));
             root.style.setProperty('--dialogue-lyric-weight', String(folium.theme.resolveFontWeight(theme, 600)));
             root.style.setProperty('--dialogue-subtitle-font', folium.theme.resolveTranslationFontStack(subtitleTheme));
             root.style.setProperty('--dialogue-subtitle-weight', String(folium.theme.resolveFontWeight(subtitleTheme, 500)));
@@ -1199,12 +1425,14 @@ export function mountScript(folium, container, ctx, portraitImage, liveCover) {
         }
         if (poster.hidden) {
             clearExitingRows();
+            cancelPreludeMotion();
+            cancelHeaderMotion();
             waveformAnim?.cancel();
             waveformAnim = null;
             for (const row of rows.values()) stopRowAnimations(row);
         }
         update(timeNow(), relayout || pauseChanged || descriptionChanged);
-        if (firstDisplay || audioChanged || paletteChanged || animateChanged || renderScaleChanged || posterVisibilityChanged) {
+        if (firstDisplay || audioChanged || effectivePaletteChanged || animateChanged || renderScaleChanged || posterVisibilityChanged) {
             syncWaveform(audioChanged || renderScaleChanged || posterVisibilityChanged);
         }
     };
@@ -1235,6 +1463,8 @@ export function mountScript(folium, container, ctx, portraitImage, liveCover) {
         unsubscribePortrait();
         unsubscribeQuality();
         clearExitingRows();
+        cancelPreludeMotion();
+        cancelHeaderMotion();
         waveformAnim?.cancel();
         cover.unmount(coverFrame);
         coverLight.destroy();

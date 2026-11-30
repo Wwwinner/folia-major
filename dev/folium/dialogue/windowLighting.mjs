@@ -33,69 +33,6 @@ export const SPOTLIGHT_LIGHT = Object.freeze({
     rayMaxContrast: 0.72,
 });
 
-function hslToRgb(h, s, l) {
-    const hue = ((h % 360) + 360) % 360;
-    const c = (1 - Math.abs(2 * l - 1)) * s;
-    const x = c * (1 - Math.abs(((hue / 60) % 2) - 1));
-    const m = l - c / 2;
-    let r;
-    let g;
-    let b;
-    if (hue < 60) [r, g, b] = [c, x, 0];
-    else if (hue < 120) [r, g, b] = [x, c, 0];
-    else if (hue < 180) [r, g, b] = [0, c, x];
-    else if (hue < 240) [r, g, b] = [0, x, c];
-    else if (hue < 300) [r, g, b] = [x, 0, c];
-    else [r, g, b] = [c, 0, x];
-    return [clamp01(r + m), clamp01(g + m), clamp01(b + m)];
-}
-
-/** 将常见 CSS 颜色（#hex / rgb / rgba / hsl / hsla）解析为归一化 [r, g, b] 数组。 */
-export function parseColorRgb(color, fallback = [0.1, 0.12, 0.16]) {
-    if (typeof color !== 'string') return [...fallback];
-    const trimmed = color.trim();
-    if (!trimmed) return [...fallback];
-
-    if (trimmed.startsWith('#')) {
-        const hex = trimmed.slice(1);
-        if (/^[0-9a-f]{3,4}$/i.test(hex)) {
-            return [
-                parseInt(hex[0] + hex[0], 16) / 255,
-                parseInt(hex[1] + hex[1], 16) / 255,
-                parseInt(hex[2] + hex[2], 16) / 255,
-            ];
-        }
-        if (/^[0-9a-f]{6}(?:[0-9a-f]{2})?$/i.test(hex)) {
-            return [
-                parseInt(hex.slice(0, 2), 16) / 255,
-                parseInt(hex.slice(2, 4), 16) / 255,
-                parseInt(hex.slice(4, 6), 16) / 255,
-            ];
-        }
-        return [...fallback];
-    }
-
-    const rgbMatch = trimmed.match(/^rgba?\(\s*([\d.]+%?)\s*[,\s]\s*([\d.]+%?)\s*[,\s]\s*([\d.]+%?)/i);
-    if (rgbMatch) {
-        return [1, 2, 3].map(index => {
-            const token = rgbMatch[index];
-            const numeric = parseFloat(token);
-            if (!Number.isFinite(numeric)) return fallback[index - 1];
-            return clamp01(token.endsWith('%') ? numeric / 100 : numeric / 255);
-        });
-    }
-
-    const hslMatch = trimmed.match(/^hsla?\(\s*([-\d.]+)(?:deg)?\s*[,\s]\s*([\d.]+)%\s*[,\s]\s*([\d.]+)%/i);
-    if (hslMatch) {
-        const h = parseFloat(hslMatch[1]);
-        const s = clamp01(parseFloat(hslMatch[2]) / 100);
-        const l = clamp01(parseFloat(hslMatch[3]) / 100);
-        if (Number.isFinite(h)) return hslToRgb(h, s, l);
-    }
-
-    return [...fallback];
-}
-
 const mixRgb = (a, b, t) => [
     a[0] + (b[0] - a[0]) * t,
     a[1] + (b[1] - a[1]) * t,
@@ -111,121 +48,220 @@ const rgbToCss = (rgb, alpha = 1) => {
 
 const luminance = rgb => 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
 
-/** 根据色温模式与宿主主题生成墙面、光束、排印与声波的完整调色板。 */
-export function resolveRoomPalette(colorMode, theme = {}) {
-    const isWarmRoom = colorMode !== 'theme';
-    if (isWarmRoom) {
-        const wallShadow = [0.056, 0.074, 0.106]; // 深靛灰暗场墙面，衬托剧场光束反差
-        const wallMid = [0.102, 0.128, 0.172];    // 冷蓝灰中间调
-        const beamWarm = [0.885, 0.568, 0.285];   // 浓郁琥珀暖路灯光 #e29149
-        const beamCore = [0.992, 0.798, 0.555];   // 温润暖金高光
-        const inkRgb = [1.0, 0.955, 0.882];       // 暖象牙主字 #fff3e1
-        const speakerRgb = [0.955, 0.725, 0.440]; // 琥珀说话人 #f4b970
-        const waveRgb = [0.985, 0.818, 0.562];    // 暖金声波 #fbd18f
+const DEFAULT_DAYLIGHT_MIST = Object.freeze({
+    mistA: [0.906, 0.884, 0.854],
+    mistB: [0.896, 0.876, 0.848],
+    mistC: [0.922, 0.902, 0.874],
+});
+const DEFAULT_DAYLIGHT_COVER_SHADOW_CSS = 'rgb(52 44 36 / .18)';
+const PAPER_TINT_RGB = [236 / 255, 229 / 255, 219 / 255];
+const CHARCOAL_INK_RGB = [38 / 255, 34 / 255, 38 / 255];
+
+/** 由封面左右半区主色（归一化 RGB）推导日间柔雾三色、墨色点缀与方向投影色。 */
+export function deriveCoverAtmosphere(leftRgb, rightRgb) {
+    const left = [clamp01(leftRgb?.[0] ?? 0.5), clamp01(leftRgb?.[1] ?? 0.5), clamp01(leftRgb?.[2] ?? 0.5)];
+    const right = [clamp01(rightRgb?.[0] ?? left[0]), clamp01(rightRgb?.[1] ?? left[1]), clamp01(rightRgb?.[2] ?? left[2])];
+    const toPastel = (rgb, mixPaper) => mixRgb(rgb, PAPER_TINT_RGB, mixPaper);
+    const toInkAccent = rgb => {
+        const luma = 0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2];
+        const muted = mixRgb(rgb, [luma, luma, luma], 0.36);
+        let ink = mixRgb(muted, CHARCOAL_INK_RGB, 0.52);
+        const inkLuma = luminance(ink);
+        if (inkLuma > 0.42) {
+            const scale = 0.42 / inkLuma;
+            ink = [clamp01(ink[0] * scale), clamp01(ink[1] * scale), clamp01(ink[2] * scale)];
+        }
+        return ink;
+    };
+    const mid = [(left[0] + right[0]) * 0.5, (left[1] + right[1]) * 0.5, (left[2] + right[2]) * 0.5];
+    return {
+        mistA: toPastel(left, 0.56),
+        mistB: toPastel(right, 0.58),
+        mistC: toPastel(mid, 0.70),
+        inkAccent: toInkAccent(left),
+        coverShadow: toInkAccent(right),
+    };
+}
+
+/** 从 RGBA 像素缓冲区分别加权提取封面左右半区主色并生成日间氛围色组。 */
+export function extractCoverToneFromPixels(pixels, width, height) {
+    if (!pixels || width < 4 || height < 4 || pixels.length < width * height * 4) return null;
+    const yStart = Math.floor(height * 0.09);
+    const yEnd = Math.ceil(height * 0.88);
+    const sampleRegion = (x0, x1) => {
+        let rSum = 0;
+        let gSum = 0;
+        let bSum = 0;
+        let wSum = 0;
+        for (let y = yStart; y < yEnd; y++) {
+            for (let x = x0; x < x1; x++) {
+                const i = (y * width + x) * 4;
+                const a = pixels[i + 3];
+                if (a < 16) continue;
+                const r = pixels[i] / 255;
+                const g = pixels[i + 1] / 255;
+                const b = pixels[i + 2] / 255;
+                const max = Math.max(r, g, b);
+                const min = Math.min(r, g, b);
+                const sat = max > 0 ? (max - min) / max : 0;
+                const luma = 0.299 * r + 0.587 * g + 0.114 * b;
+                const lumaWeight = 1 - Math.abs(luma - 0.52) * 1.1;
+                const w = (0.25 + sat * 1.8 + Math.max(0, lumaWeight) * 0.6) * (a / 255);
+                rSum += r * w;
+                gSum += g * w;
+                bSum += b * w;
+                wSum += w;
+            }
+        }
+        return wSum > 0 ? [rSum / wSum, gSum / wSum, bSum / wSum] : null;
+    };
+    const leftTone = sampleRegion(Math.floor(width * 0.06), Math.floor(width * 0.47));
+    const rightTone = sampleRegion(Math.ceil(width * 0.53), Math.ceil(width * 0.94));
+    const resolvedLeft = leftTone ?? rightTone;
+    const resolvedRight = rightTone ?? leftTone;
+    if (!resolvedLeft || !resolvedRight) return null;
+    return deriveCoverAtmosphere(resolvedLeft, resolvedRight);
+}
+
+const MAX_COVER_ATMOSPHERE_CACHE = 24;
+const coverAtmosphereCache = new Map();
+const pendingCoverAtmosphere = new Map();
+let sampleCanvas = null;
+let sampleCtx = null;
+
+/** 同步读取封面氛围缓存（未命中返回 undefined，曾失败/跨域受限返回 null）。 */
+export function getCachedCoverAtmosphere(url) {
+    if (!url) return null;
+    return coverAtmosphereCache.has(url) ? coverAtmosphereCache.get(url) : undefined;
+}
+
+/** 异步安全采样封面氛围色（跨域受限或加载失败静默返回 null 并缓存，避免重复探测）。 */
+export function sampleCoverAtmosphere(url) {
+    if (!url || typeof document === 'undefined' || typeof Image === 'undefined') return Promise.resolve(null);
+    if (coverAtmosphereCache.has(url)) return Promise.resolve(coverAtmosphereCache.get(url));
+    if (pendingCoverAtmosphere.has(url)) return pendingCoverAtmosphere.get(url);
+
+    const task = new Promise(resolve => {
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.decoding = 'async';
+        const finish = result => {
+            img.onload = null;
+            img.onerror = null;
+            pendingCoverAtmosphere.delete(url);
+            if (coverAtmosphereCache.size >= MAX_COVER_ATMOSPHERE_CACHE) {
+                coverAtmosphereCache.delete(coverAtmosphereCache.keys().next().value);
+            }
+            coverAtmosphereCache.set(url, result);
+            resolve(result);
+        };
+        img.onload = () => {
+            let result = null;
+            try {
+                if (!sampleCanvas) {
+                    sampleCanvas = document.createElement('canvas');
+                    sampleCanvas.width = 32;
+                    sampleCanvas.height = 32;
+                    sampleCtx = sampleCanvas.getContext('2d', { willReadFrequently: true });
+                }
+                if (sampleCtx) {
+                    sampleCtx.clearRect(0, 0, 32, 32);
+                    sampleCtx.drawImage(img, 0, 0, 32, 32);
+                    const pixels = sampleCtx.getImageData(0, 0, 32, 32).data;
+                    result = extractCoverToneFromPixels(pixels, 32, 32);
+                }
+            } catch {
+                result = null;
+            }
+            finish(result);
+        };
+        img.onerror = () => finish(null);
+        img.src = url;
+    });
+    pendingCoverAtmosphere.set(url, task);
+    return task;
+}
+
+/**
+ * 按 Folia 浅色/深色模式生成「台本」日间白纱帘纸页或夜间深夜暖灯调色板。
+ * @param {boolean} [isDaylight=false]
+ * @param {{ mistA?: number[], mistB?: number[], mistC?: number[], inkAccent?: number[], coverShadow?: number[] } | null} [coverAtmosphere=null]
+ */
+export function resolveRoomPalette(isDaylight = false, coverAtmosphere = null) {
+    if (!isDaylight) {
+        const wallShadow = [0.052, 0.058, 0.072]; // 深暖炭灰卧室暗墙 #0d0f12
+        const wallMid = [0.095, 0.102, 0.118];    // 过渡暗灰
+        const beamWarm = [0.910, 0.655, 0.375];   // 房门漏进的暖钨丝琥珀光
+        const beamCore = [0.992, 0.835, 0.610];   // 柔和暖光高光
+        const inkRgb = [1.0, 0.957, 0.902];       // 暖象牙主字 #fff4e6
+        const speakerRgb = [0.949, 0.761, 0.510]; // 说话人暖琥珀 rgb(242 194 130)
+        const waveRgb = [0.949, 0.761, 0.510];    // 暖金声波
         return {
             isDaylight: false,
             wallShadow,
             wallMid,
             beamWarm,
             beamCore,
+            mistA: DEFAULT_DAYLIGHT_MIST.mistA,
+            mistB: DEFAULT_DAYLIGHT_MIST.mistB,
+            mistC: DEFAULT_DAYLIGHT_MIST.mistC,
+            coverShadowCss: DEFAULT_DAYLIGHT_COVER_SHADOW_CSS,
             inkCss: rgbToCss(inkRgb),
             secondaryCss: 'rgb(220 225 235 / .74)',
             metaCss: 'rgb(242 234 220 / .78)',
             speakerCss: rgbToCss(speakerRgb),
-            accentCss: rgbToCss(beamWarm),
-            haloInnerCss: rgbToCss(beamWarm, 0.54),
-            haloOuterCss: rgbToCss(beamWarm, 0.28),
+            accentCss: rgbToCss(speakerRgb),
+            haloInnerCss: rgbToCss(speakerRgb, 0.42),
+            haloOuterCss: rgbToCss(speakerRgb, 0.20),
             shadowCss: 'rgb(8 11 16 / .85)',
-            waveCoreCss: rgbToCss(waveRgb),
-            waveGlowCss: rgbToCss(beamWarm, 0.74),
-            waveRailCss: rgbToCss(waveRgb, 0.48),
+            waveCoreCss: rgbToCss(waveRgb, 0.90),
+            waveGlowCss: rgbToCss(beamWarm, 0.52),
+            waveRailCss: rgbToCss(waveRgb, 0.38),
             coverRimCss: rgbToCss(beamCore, 0.36),
             bgCss: rgbToCss(wallShadow),
             coverLightTint: beamWarm,
-            coverShadowStrength: 0.21,
-            coverLightStrength: 0.22,
+            coverShadowStrength: 0.18,
+            coverLightStrength: 0.15,
         };
     }
 
-    const isDaylight = Boolean(theme.isDaylight);
-    const rawBg = parseColorRgb(theme.backgroundColor, isDaylight ? [0.94, 0.92, 0.88] : [0.09, 0.11, 0.14]);
-    const rawPrimary = parseColorRgb(theme.primaryColor, isDaylight ? [0.14, 0.13, 0.12] : [0.96, 0.94, 0.91]);
-    const rawAccent = parseColorRgb(theme.accentColor, isDaylight ? [0.76, 0.56, 0.34] : [0.90, 0.66, 0.40]);
-
-    if (isDaylight) {
-        const wallShadow = mixRgb(rawBg, [0.76, 0.74, 0.70], 0.38);
-        const wallMid = mixRgb(rawBg, [0.89, 0.87, 0.83], 0.45);
-        const beamWarm = mixRgb(rawAccent, [1.0, 0.96, 0.88], 0.62);
-        const beamCore = [1.0, 0.985, 0.94];
-        const inkRgb = luminance(rawPrimary) > 0.35 ? [0.14, 0.13, 0.11] : rawPrimary;
-        const speakerRgb = mixRgb(rawAccent, inkRgb, 0.34);
-        const waveRgb = mixRgb(rawAccent, inkRgb, 0.26);
-        return {
-            isDaylight: true,
-            wallShadow,
-            wallMid,
-            beamWarm,
-            beamCore,
-            inkCss: rgbToCss(inkRgb),
-            secondaryCss: rgbToCss(inkRgb, 0.62),
-            metaCss: rgbToCss(inkRgb, 0.68),
-            speakerCss: rgbToCss(speakerRgb),
-            accentCss: rgbToCss(rawAccent),
-            haloInnerCss: rgbToCss(beamCore, 0.68),
-            haloOuterCss: rgbToCss(rawAccent, 0.22),
-            shadowCss: 'rgb(255 252 246 / .72)',
-            waveCoreCss: rgbToCss(waveRgb),
-            waveGlowCss: rgbToCss(rawAccent, 0.36),
-            waveRailCss: rgbToCss(waveRgb, 0.34),
-            coverRimCss: 'rgb(255 255 255 / .52)',
-            bgCss: rgbToCss(wallMid),
-            coverLightTint: beamCore,
-            coverShadowStrength: 0.20,
-            coverLightStrength: 0.18,
-        };
-    }
-
-    // 夜间跟随主题：压低背景饱和度作暗墙，将 accent 柔和提亮作斜射光束。
-    const bgLuma = luminance(rawBg);
-    const neutralBg = [bgLuma, bgLuma, bgLuma];
-    const tonedBg = mixRgb(rawBg, neutralBg, 0.42);
-    const darkScale = bgLuma > 0.22 ? 0.22 / bgLuma : 1;
-    const wallShadow = [
-        clamp01(tonedBg[0] * darkScale * 0.68 + 0.03),
-        clamp01(tonedBg[1] * darkScale * 0.70 + 0.035),
-        clamp01(tonedBg[2] * darkScale * 0.74 + 0.045),
-    ];
-    const wallMid = mixRgb(wallShadow, [0.18, 0.20, 0.24], 0.32);
-    const accentLuma = luminance(rawAccent);
-    const liftedAccent = accentLuma < 0.42 ? mixRgb(rawAccent, [0.95, 0.82, 0.66], 0.45) : rawAccent;
-    const beamWarm = mixRgb(liftedAccent, [0.95, 0.78, 0.56], 0.28);
-    const beamCore = mixRgb(beamWarm, [1.0, 0.94, 0.84], 0.52);
-    const inkRgb = luminance(rawPrimary) < 0.72 ? mixRgb(rawPrimary, [0.98, 0.96, 0.92], 0.55) : rawPrimary;
-    const speakerRgb = mixRgb(beamWarm, inkRgb, 0.22);
-    const waveRgb = mixRgb(beamCore, inkRgb, 0.25);
-
+    const wallShadow = [0.878, 0.858, 0.826];
+    const wallMid = [0.916, 0.896, 0.866];
+    const beamWarm = [0.976, 0.956, 0.922];
+    const beamCore = [1.0, 0.992, 0.972];
+    const inkRgb = [0.135, 0.125, 0.115];
+    const hasCoverInk = Boolean(coverAtmosphere?.inkAccent);
+    const speakerRgb = hasCoverInk ? coverAtmosphere.inkAccent : [0.37, 0.32, 0.28];
+    const accentMuted = hasCoverInk ? coverAtmosphere.inkAccent : [0.44, 0.38, 0.33];
+    const waveRgb = hasCoverInk ? coverAtmosphere.inkAccent : [0.35, 0.32, 0.30];
     return {
-        isDaylight: false,
+        isDaylight: true,
         wallShadow,
         wallMid,
         beamWarm,
         beamCore,
+        mistA: coverAtmosphere?.mistA ?? DEFAULT_DAYLIGHT_MIST.mistA,
+        mistB: coverAtmosphere?.mistB ?? DEFAULT_DAYLIGHT_MIST.mistB,
+        mistC: coverAtmosphere?.mistC ?? DEFAULT_DAYLIGHT_MIST.mistC,
+        coverShadowCss: coverAtmosphere?.coverShadow
+            ? rgbToCss(coverAtmosphere.coverShadow, 0.22)
+            : DEFAULT_DAYLIGHT_COVER_SHADOW_CSS,
         inkCss: rgbToCss(inkRgb),
-        secondaryCss: rgbToCss(inkRgb, 0.70),
-        metaCss: rgbToCss(inkRgb, 0.72),
+        secondaryCss: rgbToCss(inkRgb, 0.58),
+        metaCss: rgbToCss(inkRgb, 0.66),
         speakerCss: rgbToCss(speakerRgb),
-        accentCss: rgbToCss(beamWarm),
-        haloInnerCss: rgbToCss(beamWarm, 0.48),
-        haloOuterCss: rgbToCss(beamWarm, 0.24),
-        shadowCss: 'rgb(6 8 12 / .84)',
-        waveCoreCss: rgbToCss(waveRgb),
-        waveGlowCss: rgbToCss(beamWarm, 0.60),
-        waveRailCss: rgbToCss(waveRgb, 0.40),
-        coverRimCss: rgbToCss(beamCore, 0.32),
-        bgCss: rgbToCss(wallShadow),
-        coverLightTint: beamWarm,
-        coverShadowStrength: 0.22,
-        coverLightStrength: 0.20,
+        accentCss: rgbToCss(accentMuted),
+        haloInnerCss: 'rgb(255 253 248 / 0)',
+        haloOuterCss: 'rgb(255 253 248 / 0)',
+        shadowCss: 'rgb(255 253 248 / 0)',
+        waveCoreCss: rgbToCss(waveRgb, 0.78),
+        waveGlowCss: 'transparent',
+        waveRailCss: rgbToCss(waveRgb, 0.26),
+        coverRimCss: 'rgb(255 253 248 / .72)',
+        bgCss: rgbToCss(wallMid),
+        coverLightTint: beamCore,
+        coverShadowStrength: 0.08,
+        coverLightStrength: 0.14,
     };
 }
 

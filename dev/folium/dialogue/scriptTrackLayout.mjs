@@ -88,3 +88,71 @@ export function resolveEnterStartY({
     }
     return targetY + minOffset;
 }
+
+const EPISODE_TITLE_PATTERN = /^(?:第[\d零一二三四五六七八九十百千两]+[集期话章幕回卷部季场篇][上中下前后]?|全[\d一二三四五六七八九十两]+[集期话篇]|(?:上|中|下|前|后|终|最终|完结)[集期话篇部回幕]|(?:EP|Ep|ep|Episode|Vol|VOL|vol|Act|ACT|Part|PART|Scene|Track|Ch|Chapter)\.?\s*\d+|(?:预告片?|先导(?:片|预告)?|番外(?:[\d零一二三四五六七八九十]+)?|楔子|序幕|序章|尾声|终章|花絮|小剧场(?:[\d零一二三四五六七八九十]+)?|彩蛋|幕后|(?:主役)?FT|PV))(?=$|[\s:：·\-—/|（(【[])/;
+
+const EPISODE_TITLE_SUFFIX_PATTERN = /^[\u4e00-\u9fff]{1,6}(?:预告片?|先导片?|花絮|小剧场(?:[\d零一二三四五六七八九十]+)?|番外(?:[\d零一二三四五六七八九十]+)?|彩蛋|声展|福利|[\s·\-—]?(?:FT|PV))(?=$|[\s:：·\-—/|（(【[])/;
+
+const isFallbackEpisodeTitle = title => (
+    EPISODE_TITLE_PATTERN.test(title)
+    || (!title.includes('的') && EPISODE_TITLE_SUFFIX_PATTERN.test(title))
+);
+
+const formatAlbumLabel = album => (/^[《「『].*[》」』]$/.test(album) ? album : `《${album}》`);
+
+const EPISODE_INDEX_PREFIX = /^((?:EP|Ep|ep)\.?\s*\d{1,3}|第[\d零一二三四五六七八九十百千两]+[集期话章幕回卷部季场篇][上中下前后]?|\d{1,3})\s*[.．、·:：\-—/|]\s*(.+)$/;
+const EPISODE_INDEX_SPACE_PREFIX = /^((?:EP|Ep|ep)\.?\s*\d{1,3}|第[\d零一二三四五六七八九十百千两]+[集期话章幕回卷部季场篇][上中下前后]?)\s+(.+)$/;
+
+function splitEpisodeLabel(label) {
+    const match = EPISODE_INDEX_PREFIX.exec(label) ?? EPISODE_INDEX_SPACE_PREFIX.exec(label);
+    if (!match) return { episodeIndex: '', episodeTitle: label };
+    return { episodeIndex: match[1].trim(), episodeTitle: match[2].trim() };
+}
+
+/** 为开场序幕题卡与左上报头整理作品名、作者与独立集数/专辑信息，优先依 `song.kind === 'episode'` 判断。 */
+export function resolveScriptTrackMeta(song, fallbackText = '') {
+    const rawTitle = song?.title?.trim() || '';
+    const rawAlbum = song?.album?.trim() || '';
+    const rawArtist = song?.artist?.trim() || '';
+    const rawKind = typeof song?.kind === 'string' ? song.kind.trim() : '';
+    if (!rawTitle && !rawAlbum && !rawArtist) {
+        return {
+            isEpisode: false,
+            work: fallbackText,
+            author: '',
+            episode: '',
+            episodeIndex: '',
+            episodeTitle: '',
+            isFallback: true,
+        };
+    }
+
+    const hasDistinctAlbum = Boolean(rawAlbum && rawTitle && rawAlbum !== rawTitle);
+    const isEpisode = hasDistinctAlbum && (rawKind === 'episode' || (!rawKind && isFallbackEpisodeTitle(rawTitle)));
+    if (isEpisode) {
+        const author = rawArtist && rawArtist !== rawAlbum && rawArtist !== rawTitle ? rawArtist : '';
+        const { episodeIndex, episodeTitle } = splitEpisodeLabel(rawTitle);
+        return {
+            isEpisode: true,
+            work: rawAlbum,
+            author,
+            episode: rawTitle,
+            episodeIndex,
+            episodeTitle,
+            isFallback: false,
+        };
+    }
+
+    const work = rawTitle || rawAlbum || rawArtist;
+    const author = rawArtist && rawArtist !== work ? rawArtist : '';
+    const episode = rawAlbum && rawAlbum !== work && rawAlbum !== rawArtist ? formatAlbumLabel(rawAlbum) : '';
+    return {
+        isEpisode: false,
+        work,
+        author,
+        episode,
+        episodeIndex: '',
+        episodeTitle: episode,
+        isFallback: false,
+    };
+}

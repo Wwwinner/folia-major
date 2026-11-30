@@ -31,6 +31,7 @@ export interface FoliumStageInputs {
     songTitle: string | null;
     songArtist: string | null;
     songAlbum: string | null;
+    songKind?: string | null;
     staticMode: boolean;
     /** Builtin modes' geometry seed; null where the host has none. */
     seed: string | number | null | undefined;
@@ -100,7 +101,7 @@ export const useFoliumStageContext = (inputs: FoliumStageInputs): FoliumHostCont
     inputsRef.current = inputs;
     const listeners = useFoliumListeners('stage subscriber');
 
-    const { lines, songTitle, songArtist, songAlbum, staticMode, currentLineIndex, settings, currentTime, isPreview } = inputs;
+    const { lines, songTitle, songArtist, songAlbum, songKind, staticMode, currentLineIndex, settings, currentTime, isPreview } = inputs;
     const staticLineIndex = staticMode ? currentLineIndex : null;
     const seed = inputs.seed === null || inputs.seed === undefined ? null : String(inputs.seed);
 
@@ -117,7 +118,7 @@ export const useFoliumStageContext = (inputs: FoliumStageInputs): FoliumHostCont
         const readSubtitleTheme = createThemeReader();
         return Object.freeze({
             lines: toFoliumLines(lines),
-            song: toFoliumSongFromMeta(songTitle, songArtist, songAlbum),
+            song: toFoliumSongFromMeta(songTitle, songArtist, songAlbum, songKind),
             staticMode,
             staticLineIndex,
             seed,
@@ -143,7 +144,7 @@ export const useFoliumStageContext = (inputs: FoliumStageInputs): FoliumHostCont
             subscribe: listeners.subscribe,
             audio: createFoliumAudio(() => inputsRef.current.audio ?? NO_AUDIO),
         });
-    }, [lines, songTitle, songArtist, songAlbum, staticMode, staticLineIndex, seed, isPreview, currentTime]);
+    }, [lines, songTitle, songArtist, songAlbum, songKind, staticMode, staticLineIndex, seed, isPreview, currentTime]);
 
     const { paused, theme, isDaylight, subtitleTheme, coverUrl, duration } = inputs;
     const { transparent, hostBackground } = inputs.surface;

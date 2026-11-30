@@ -286,6 +286,7 @@ export const useObsBrowserSourcePublisher = ({
             song: currentSong ? { id: currentSong.id, name: currentSong.name } : null,
             songArtist: getSongArtist(currentSong),
             songAlbum: getSongAlbum(currentSong),
+            songKind: currentSong?.itemKind ?? null,
             coverUrl: obsCoverUrl,
             lyrics,
             theme,
