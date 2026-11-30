@@ -50,6 +50,7 @@ const VALUES: Record<string, unknown> = {
     songsPerRequest: 10,
     counterpartSources: ['other'],
     audioQualityLevels: ['standard', 'high'],
+    audioQualityNotice: 'set elsewhere',
     previewNotice: 'a clip',
     crossSource: { linesOnly: false },
     prefersOwnWordByWord: true,
@@ -173,6 +174,7 @@ describe('every member of the internal contract has a place for a Folium 2.0 sou
             expect(members, name).not.toBeNull();
             expect(Object.keys(destinations).sort(), name).toEqual([...members!].sort());
         }
+
         // No sub-interface of the provider is left out of the table.
         const slots = Object.entries(FOLIUM_SOURCE_MEMBER_DESTINATIONS.OnlineMusicProvider)
             .filter(([slot, destination]) => slot !== 'capabilities' && (destination.startsWith('derived from') || destination === 'dto'))

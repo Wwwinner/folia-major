@@ -1,6 +1,6 @@
 import { createRequire } from 'node:module';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { FoliumRemoteActionDef, FoliumRemoteActionsContext } from '../../../src/mods/folium/contract';
+import { FOLIUM_VERSION, type FoliumRemoteActionDef, type FoliumRemoteActionsContext } from '../../../src/mods/folium/contract';
 import { registerRemoteActions, remoteActionsRegistry, resolveRemoteActions, subscribeRemoteActions } from '../../../src/mods/folium/registries/remoteActions';
 import { clearFoliumIssues, getFoliumIssues } from '../../../src/mods/runtime/status';
 
@@ -26,6 +26,7 @@ describe('experimental remote.actions registry', () => {
         const manifest = { id: 'sample', name: 'Sample', version: '1.0.0', folium: 1, client: 'client.mjs', experimental: ['remote.actions'] };
         expect(validateManifest(manifest).ok).toBe(true);
         expect(validateManifest({ ...manifest, experimental: ['remote.ui'] }).ok).toBe(false);
+        expect(FOLIUM_VERSION).toEqual({ major: 2, minor: 2 });
     });
 
     it('namespaces actions by mod and group, keeping group order and complete locale maps', () => {
