@@ -80,4 +80,18 @@ export interface FanjiaoHistoryEntry {
     duration: number;
     listenedAt: number;
     completed: boolean;
+    studio?: string;
+    updatedAt?: number;
+    deviceId?: string;
+    deviceName?: string;
+    deletedAt?: number;
+}
+
+export interface FanjiaoAlbumMeta {
+    id: string;
+    name: string;
+    studio?: string;
+    coverUrl?: string;
+    coverVariants?: FanjiaoAlbum['coverVariants'];
+    updatedAt?: number;
 }

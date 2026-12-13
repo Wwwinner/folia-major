@@ -3,14 +3,29 @@ import type {
     FanjiaoAlbum, FanjiaoEpisode, FanjiaoRecommendation, FanjiaoRequest, FanjiaoRpcResponse,
     FanjiaoResponses,
 } from '../contracts';
+import { albumMetaOf, type FanjiaoHistory } from './history';
+import { createFanjiaoTimeline, historySongOf, type FanjiaoTimelineHandlers } from './historyTimeline';
 
 // 将饭角公开目录交给 Folium；媒体地址只由音源自己的播放器读取。
+const CONTINUE_LISTENING_STATION = 'continue';
+
+function parseContinueStation(station?: string | null): { albumId: string; episodeId: string } | null {
+    if (!station) return null;
+    const [kind, albumId, episodeId, ...extra] = station.split(':');
+    if (kind !== CONTINUE_LISTENING_STATION || !albumId || !episodeId || extra.length) return null;
+    try {
+        return { albumId: decodeURIComponent(albumId), episodeId: decodeURIComponent(episodeId) };
+    } catch {
+        return null;
+    }
+}
+
 export function createFanjiaoRequest(folium: FoliumClientApi): FanjiaoRequest {
     return async <K extends keyof FanjiaoResponses>(operation: K, params = {}) => {
         const response = await folium.rpc.call<FanjiaoRpcResponse<FanjiaoResponses[K]>>('fanjiao', operation, params);
         if (response.ok) return response.data;
         if (response.code === 'not-configured') {
-            throw folium.sources.error('unavailable', folium.i18n.text('notConfigured'));
+            throw folium.sources.error('unavailable', folium.i18n.text('notConfigured'), { cause: response.code });
         }
         if (response.code === 'not-playable') {
             throw folium.sources.error('not-playable', folium.i18n.text('notPlayable'));
@@ -31,6 +46,7 @@ const collectionOf = (album: FanjiaoAlbum): FoliumSourceCollection => ({
     artists: authors(album.author),
     playCount: album.playCount,
 });
+
 
 const recommendationCollectionOf = (item: FanjiaoRecommendation): FoliumSourceCollection => (
     'kind' in item ? {
@@ -57,17 +73,25 @@ export function createFanjiaoSource(
     folium: FoliumClientApi,
     request: FanjiaoRequest,
     player: FoliumSourceExternalPlayback,
-    configured: () => boolean,
+    configured: () => boolean | undefined,
+    history: FanjiaoHistory,
+    historySignal: AbortSignal,
+    timelineHandlers: FanjiaoTimelineHandlers,
 ): FoliumSourceDef {
-    const notConfigured = { configured: false, reason: 'not-configured', message: folium.i18n.key('notConfigured') } as const;
-    const available = { configured: true } as const;
+    const timeline = createFanjiaoTimeline(folium, history, historySignal, timelineHandlers);
     return {
         id: 'fanjiao',
         displayName: folium.i18n.key('sourceName'),
-        getAvailability: () => configured() ? available : notConfigured,
-        describeFailure: () => configured() ? null : { case: 'not-configured', message: folium.i18n.text('notConfigured') },
+        getAvailability: () => (configured() === false
+            ? { configured: false, reason: 'not-configured', message: folium.i18n.key('notConfigured') }
+            : { configured: true }),
+        describeFailure: (_operation, error) => (
+            configured() === false && error instanceof Error && error.cause === 'not-configured'
+                ? { case: 'not-configured', message: folium.i18n.text('notConfigured') } : null
+        ),
         itemKinds: { episode: { lyrics: 'own', likable: false, reported: false } },
         capabilities: {
+            'timeline@1': timeline,
             'search@1': {
                 supportsSongs: false,
                 searchSongs: () => Promise.resolve({ items: [], total: 0, hasMore: false }),
@@ -78,7 +102,11 @@ export function createFanjiaoSource(
             },
             'songs@1': { getSong: async id => songOf(await request('episode', { id })) },
             'catalog@1': {
-                getAlbumDetail: async id => collectionOf(await request('album', { id })),
+                async getAlbumDetail(id) {
+                    const album = await request('album', { id });
+                    void history.upsertAlbumMeta(albumMetaOf(album));
+                    return collectionOf(album);
+                },
                 async getAlbumTracks(id, limit = 100, offset = 0) {
                     const episodes = await request('episodes', { id });
                     const items = episodes.slice(offset, offset + limit).map(songOf);
@@ -86,12 +114,33 @@ export function createFanjiaoSource(
                 },
                 async getPlaylistAlbums(id, limit, offset) {
                     const page = await request('playlistAlbums', { id, limit, offset });
+                    if (page.items.length) void history.upsertAlbumMeta(...page.items.map(albumMetaOf));
                     return { ...page, items: page.items.map(collectionOf) };
                 },
             },
             'recommendations@1': {
+                getPersonalFmCatalog(station) {
+                    const empty = { modes: [], scenes: [], categories: [] };
+                    if (!parseContinueStation(station)) return Promise.resolve(empty);
+                    const name = folium.i18n.key('continueListeningTitle');
+                    return Promise.resolve({ ...empty, name, modes: [{ id: 'DEFAULT', label: name }] });
+                },
                 async getRecommendedCollections(limit) {
-                    return (await request('recommendations', { limit })).map(recommendationCollectionOf);
+                    const items = await request('recommendations', { limit });
+                    const albums = items.filter((item): item is FanjiaoAlbum => !('kind' in item));
+                    if (albums.length) void history.upsertAlbumMeta(...albums.map(albumMetaOf));
+                    const collections = items.map(recommendationCollectionOf);
+                    return limit > 0 ? collections.slice(0, limit) : collections;
+                },
+                async getPersonalFm(options) {
+                    const target = parseContinueStation(options?.station);
+                    if (!target) return [];
+                    // Lookahead asks for the original station again. The host drops songs already in its queue.
+                    const episodes = await request('episodes', { id: target.albumId });
+                    const index = episodes.findIndex(episode => episode.id === target.episodeId);
+                    if (index >= 0) return episodes.slice(index).map(songOf);
+                    const entry = await history.getEntry(target.episodeId);
+                    return entry?.albumId === target.albumId ? [historySongOf(entry, await history.getAlbumMeta(target.albumId))] : [];
                 },
             },
             'playback.external@1': player,

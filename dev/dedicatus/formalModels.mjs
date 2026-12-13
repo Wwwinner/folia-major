@@ -121,6 +121,21 @@ export const FORMAL_MODELS = [
         invariants: '调谐小角色的姿势：离地高度一帧最多变 2、蹲坐一帧最多变一级，坐着手放下，跳起不超过 0.45 s；有节拍表时点头落在节拍表时钟的拍头上；平缓主题不跳不挥手；没信号时不停步、不因响度坐着；停步不超过 12 s 且脚在着地帧；坐下、站起之间至少 1.3 s（拖进度除外）；歌一句接一句地唱着时最终站在地上、不停步',
     },
     {
+        module: 'sources/fanjiao/client/index.ts',
+        model: 'test/formal/fanjiaoResume.model.test.ts',
+        invariants: '连续续播只允许最新请求进入宿主、起播串行，用户切歌取消加载；beforePlay 期间编辑不恢复旧断点，删除不复活',
+    },
+    {
+        module: 'sources/fanjiao/client/historyTimeline.ts',
+        model: 'test/formal/fanjiaoTimeline.model.test.ts',
+        invariants: '时间线只接纳当前激活周期最新加载的记录与回填，停用或过期的加载不发布快照；所有等待结束后显示最后一次有效结果',
+    },
+    {
+        module: 'sources/fanjiao/client/history.ts',
+        model: 'test/formal/fanjiaoHistory.model.test.ts',
+        invariants: '历史写入按调用顺序串行落盘，手动编辑拦住该集旧会话的迟到进度，不影响同剧其他集；新会话可以重新记录；队列排空后内存和持久化记录一致',
+    },
+    {
         module: 'src/library/suites/bravais/bravaisDeleteSession.ts',
         model: 'test/formal/bravaisDeleteSession.model.test.ts',
         invariants: '同一首不会同时在草稿和写入中的批里、也不会进两批；模式关着时没有草稿；草稿退出前都还在歌单里（能撤销）；退出和成功的写入回来时屏幕上的歌不变（不闪回），失败的那批重新出现；已藏起的再按 X 不改状态；写入都回来、模式关着时什么都不藏',

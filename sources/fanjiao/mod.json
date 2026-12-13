@@ -4,7 +4,7 @@
   "name": "饭角",
   "version": "1.0.0",
   "author": "Folia",
-  "description": "饭角广播剧：匿名搜剧、分集播放、字幕、推荐与本机收听历史。",
+  "description": "饭角广播剧提供搜剧、分集播放、字幕、推荐与本机听剧记录。配置本机签名凭据即可使用，无需饭角账号。",
   "client": "client.mjs",
   "main": "index.cjs",
   "locales": "locales",
@@ -18,13 +18,13 @@
         "in": "Fanjiao",
         "vi": "Fanjiao"
       },
-      "requires": ["search@1", "catalog@1", "songs@1", "playback.external@1", "lyrics@1", "recommendations@1"],
+      "requires": ["timeline@1", "search@1", "catalog@1", "songs@1", "playback.external@1", "lyrics@1", "recommendations@1"],
       "offByDefault": true,
       "enableNotice": {
-        "zh-CN": "需要在本机配置饭角签名凭据；不提供饭角账号登录。",
-        "en": "Requires a local Fanjiao signing credential. Fanjiao sign-in is not supported.",
-        "in": "Memerlukan kredensial penandatanganan Fanjiao lokal. Login Fanjiao tidak didukung.",
-        "vi": "Cần thông tin xác thực chữ ký Fanjiao trên thiết bị. Không hỗ trợ đăng nhập Fanjiao."
+        "zh-CN": "搜剧、播放、字幕和推荐需要本机饭角签名凭据，听剧记录保存在本机。无需饭角账号。",
+        "en": "Search, playback, subtitles, and recommendations require a local Fanjiao signing credential. Listening history is saved locally. No Fanjiao account is needed.",
+        "in": "Pencarian, pemutaran, takarir, dan rekomendasi memerlukan kredensial penandatanganan Fanjiao lokal. Riwayat mendengarkan disimpan secara lokal. Akun Fanjiao tidak diperlukan.",
+        "vi": "Tìm kiếm, phát, phụ đề và đề xuất cần thông tin xác thực chữ ký Fanjiao trên thiết bị. Lịch sử nghe được lưu cục bộ. Không cần tài khoản Fanjiao."
       }
     }
   ]

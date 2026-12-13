@@ -6,10 +6,33 @@ import { toFoliumSong } from '@/mods/folium/dto';
 import { emitFoliumEvent } from '@/mods/folium/events';
 import { useOnlineProviderAccountStore } from '@/stores/useOnlineProviderAccountStore';
 import { useSearchNavigationStore } from '@/stores/useSearchNavigationStore';
-import type { FanjiaoAlbum, FanjiaoEpisode, FanjiaoPlaylist } from '../../../sources/fanjiao/contracts';
+import { createFoliumClientApi } from '@/mods/folium/api';
+import { commandsRegistry } from '@/mods/folium/registries/commands';
+import { homeTabsRegistry } from '@/mods/folium/registries/homeTabs';
+import { settingsSectionsRegistry } from '@/mods/folium/registries/settingsSections';
+import { createLibraryHomePort } from '@/library/app/createLibraryHomePort';
+import { freshFmSongs } from '@/utils/fmQueue';
+import type * as ModIpc from '@/mods/ipc';
+import type { FoliumClientApi, FoliumStorage } from '@/mods/folium/contract';
+import type { FoliumSourceSong } from '@/mods/folium/sources/contract';
+import type { FanjiaoAlbum, FanjiaoEpisode, FanjiaoHistoryEntry, FanjiaoParams, FanjiaoPlaylist, FanjiaoRequest, FanjiaoResponses, FanjiaoRpcResponse } from '../../../sources/fanjiao/contracts';
+import activate from '../../../sources/fanjiao/client/index';
+import { createFanjiaoHistory } from '../../../sources/fanjiao/client/history';
+import { createFanjiaoPlayer } from '../../../sources/fanjiao/client/player';
 import { setBuiltinSourceRpc } from '../helpers/builtinSources';
+import { clientApiOptions } from '../mod-system/clientApiOptions';
 
 // 驱动宿主的 Omni 与音源适配器，仅替换上游响应和本测试环境无法播放的媒体。
+const modStorage = vi.hoisted(() => new Map<string, unknown>());
+vi.mock('@/mods/ipc', async importOriginal => ({
+    ...await importOriginal<typeof ModIpc>(),
+    invokeModStorage: async (id: string, operation: string, key: string, value: unknown) => {
+        const address = `${id}:${key}`;
+        if (operation === 'set') modStorage.set(address, structuredClone(value));
+        if (operation === 'delete') modStorage.delete(address);
+        return { ok: true, result: structuredClone(modStorage.get(address)) };
+    },
+}));
 vi.mock('hls.js', () => ({ default: class {
     static isSupported = () => true;
     static Events = { ERROR: 'error' };
@@ -38,7 +61,7 @@ let nextAudio: Promise<void> | undefined;
 let failReopen = false;
 const provider = 'fanjiao';
 const album: FanjiaoAlbum = {
-    id: '20', name: '冬日花火', author: 'Studio', publisher: '', description: '', coverUrl: '',
+    id: '20', name: '冬日花火', author: 'Writer', publisher: 'Studio', description: '', coverUrl: '',
     coverVariants: { landscape: 'https://example.com/wide.png', portrait: 'https://example.com/tall.png', square: 'https://example.com/square.png' },
 };
 const recommended: FanjiaoAlbum = { ...album, id: '21', name: '夏日花火' };
@@ -57,6 +80,7 @@ const episodes: FanjiaoEpisode[] = ['103', '99', '101'].map((id) => ({
     id, name: `剧集 ${id}`, durationMs: 20_000, author: album.author,
     albumId: album.id, albumName: album.name, coverUrl: album.coverUrl,
 }));
+const summerEpisode = { ...episodes[0], id: '121', albumId: recommended.id, albumName: recommended.name };
 const unbind = setBuiltinSourceRpc(provider, {
     async fanjiao(operation, params) {
         if (operation === 'status') return { ok: true, data: { configured: true } };
@@ -76,8 +100,8 @@ const unbind = setBuiltinSourceRpc(provider, {
                 nextOffset: offset + items.length } };
         }
         if (operation === 'album') return { ok: true, data: album };
-        if (operation === 'episodes') return { ok: true, data: episodes };
-        const values = params as { id?: string; token?: string } | undefined;
+        const values = params as FanjiaoParams | undefined;
+        if (operation === 'episodes') return { ok: true, data: values?.id === recommended.id ? [summerEpisode] : episodes };
         if (operation === 'audioSource') {
             const token = `${values?.id}-${++issuance}`;
             if (failReopen) { failReopen = false; return { ok: false, code: 'network' }; }
@@ -141,6 +165,9 @@ describe('饭角经 Omni 的原生目录', () => {
             ],
         });
         expect(feed.partial).toBeUndefined();
+        await vi.waitFor(() => expect(modStorage.get('fanjiao:albumMeta')).toMatchObject({
+            [recommended.id]: { studio: album.publisher, coverVariants: recommended.coverVariants },
+        }));
         const tracks = await omni.getCollectionTracks(feed.recommendedCollections[0], { limit: 20, offset: 0 });
         expect(tracks.items.map(song => song.id)).toEqual(['103', '99', '101']);
         expect(tracks.items.every(song => song.sourceRef.kind === 'online' && song.sourceRef.providerId === provider)).toBe(true);
@@ -167,10 +194,23 @@ describe('饭角经 Omni 的原生目录', () => {
         expect(rest.hasMore).toBe(false);
     });
 
-    it('推荐是唯一支持的部分时，其失败不能伪装成空推荐页', async () => {
+    it('经 Omni 暴露免登录时间线能力，不再提供伪造的账户资料库', () => {
+        expect(omni.getProviderCapabilities(provider)).toMatchObject({
+            auth: false,
+            userLibrary: false,
+            timeline: true,
+            publicTimeline: true,
+        });
+        expect(omni.supportsTimeline(provider)).toBe(true);
+        expect(omni.getTimelineMeta(provider)).toMatchObject({ icon: 'history', publicTimeline: true });
+    });
+
+    it('推荐失败时，Omni 标记为部分加载失败以便重试', async () => {
         failRecommendations = true;
         useOnlineProviderAccountStore.getState().setActiveProviderId(provider);
-        await expect(omni.getHomeFeed(2)).rejects.toMatchObject({ code: 'network' });
+        await expect(omni.getHomeFeed(2)).resolves.toEqual({
+            personalFm: [], dailySongs: [], recommendedCollections: [], partial: true,
+        });
     });
 
     it('重开失败后仍可续播，重复播放指令和旧集字幕不打断时钟', async () => {
@@ -213,7 +253,7 @@ describe('饭角经 Omni 的原生目录', () => {
         vi.stubGlobal('Audio', TestAudio);
         try {
             const albums = await omni.searchProviderCollections(provider, 'album', '冬日花火', { limit: 20, offset: 0 });
-            const { items: [first] } = await omni.getCollectionTracks(albums.items[0], { limit: 1, offset: 0 });
+            const { items: [first] } = await omni.getCollectionTracks(albums.items[0], { limit: 1, offset: 1 });
             failReopen = true;
             await expect(omni.playSongExternally(first, 12)).rejects.toMatchObject({ code: 'network' });
             await omni.playSongExternally(first);
@@ -222,6 +262,371 @@ describe('饭角经 Omni 的原生目录', () => {
         } finally {
             emitFoliumEvent('playback.songChanged', { song: null });
             vi.unstubAllGlobals();
+        }
+    });
+
+});
+
+describe('Bravais 继续听剧与首页推荐', () => {
+    it('首页推荐不再注入继续听剧电台卡，同时保留续播站点队列解析能力', async () => {
+        vi.stubGlobal('Audio', TestAudio);
+        useOnlineProviderAccountStore.getState().setActiveProviderId(provider);
+        try {
+            const show = { id: album.id, providerId: provider, type: 'album' as const, name: album.name };
+            const { items: [saved] } = await omni.getCollectionTracks(show, { limit: 1, offset: 1 });
+            await omni.playSongExternally(saved, 1);
+            emitFoliumEvent('playback.songChanged', { song: toFoliumSong(saved) });
+            await omni.seekExternalPlayback(saved, 8);
+            await omni.pauseExternalPlayback(saved);
+            emitFoliumEvent('playback.stateChanged', { state: 'paused' });
+
+            const feed = await omni.getHomeFeed();
+            expect(feed.personalFm).toEqual([]);
+            expect(feed.recommendedCollections.some(item => item.id === 'fanjiao:continue-listening')).toBe(false);
+
+            const station = { mode: 'DEFAULT' as const, scene: null, station: 'continue:20:99' };
+            const onPlaySong = vi.fn();
+            const port = createLibraryHomePort(() => ({ localSongs: [], onRefreshLocalSongs: vi.fn(), onPlaySong }));
+            const queue = await port.getPersonalFm(station, provider);
+            expect(queue.map(song => song.id)).toEqual(['99', '101']);
+            port.playPersonalFm(queue[0], queue);
+            const batch = await omni.getPersonalFm({ station: station.station });
+            expect(freshFmSongs(queue, batch)).toEqual([]);
+            expect(onPlaySong).toHaveBeenLastCalledWith(queue[0], queue, true);
+        } finally {
+            emitFoliumEvent('playback.songChanged', { song: null });
+            vi.unstubAllGlobals();
+        }
+    });
+});
+
+function historyTestApi(minor: number) {
+    const id = `fanjiao-history-test-${minor}`;
+    const base = createFoliumClientApi({
+        id, name: 'Fanjiao', version: '1.0.0', folium: 2, author: null, description: null,
+        permissions: ['playback.control', 'playback.queue'], status: 'loaded', error: null, enabled: true, trustStale: false,
+        signature: { status: 'unsigned', reason: null, keyId: null, keyLabel: null, signedAt: null },
+        devSource: false, experimental: [], embedOrigins: [], folia: null, hasMain: false, clientUrl: null,
+    }, clientApiOptions('main'));
+    const unregister = vi.fn();
+    const changed = vi.fn();
+    const register = vi.fn<FoliumClientApi['sources']['register']>(() => ({ id, unregister, changed, notify: () => {} }));
+    const toast = vi.fn();
+    const folium: FoliumClientApi = {
+        ...base,
+        host: { ...base.host, folium: { ...base.host.folium, minor } },
+        sources: { ...base.sources, register },
+        playback: {
+            ...base.playback,
+            getState: () => ({ song: null, state: 'stopped', position: 0, duration: 0, liked: false, canLike: false }),
+        },
+        rpc: { ...base.rpc, call: async <T>() => ({ ok: true, data: { configured: true } }) as T },
+        ui: { ...base.ui, toast },
+        i18n: { ...base.i18n, text: (key, params) => key === 'autoResumedAt' ? `Resumed at ${params?.time}` : key },
+    };
+    return { id, folium, register, unregister, toast, changed };
+}
+
+describe('饭角启动与续播事件', () => {
+    it('签名查询未返回时默认可用，确认签名缺失后时间线仍可读、续播命令提示配置', async () => {
+        const { id, folium, register, toast, changed } = historyTestApi(2);
+        type StatusResponse = FanjiaoRpcResponse<FanjiaoResponses['status']>;
+        let resolveStatus!: (response: StatusResponse) => void;
+        const status = new Promise<StatusResponse>(resolve => { resolveStatus = resolve; });
+        let ready = false;
+        const dispose = activate({
+            ...folium,
+            rpc: { ...folium.rpc, call: async <T>(_name: string, operation: string) => (
+                operation !== 'status' ? { ok: false, code: 'not-configured' }
+                    : ready ? { ok: true, data: { configured: true } } : await status
+            ) as T },
+            playback: { ...folium.playback, getQueue: () => ({ items: [], length: 0, currentIndex: -1, kind: 'queue', version: 'queue-v1' }) },
+        });
+        try {
+            const [[source]] = register.mock.calls;
+            const { capabilities } = source;
+            expect(source.getAvailability?.()).toEqual({ configured: true });
+            expect(capabilities['auth@1']).toBeUndefined();
+            expect(capabilities['timeline@1']?.publicTimeline).toBe(true);
+            const failure = await capabilities['catalog@1']!.getAlbumTracks!(album.id).catch((error: unknown) => error);
+            expect(source.describeFailure?.('collection', failure)).toBeNull();
+
+            resolveStatus({ ok: true, data: { configured: false } });
+            await vi.waitFor(() => expect(source.describeFailure?.('collection', failure)).toEqual({ case: 'not-configured', message: 'notConfigured' }));
+            expect(source.getAvailability?.()).toMatchObject({ configured: false, reason: 'not-configured' });
+            const command = commandsRegistry.get(`${id}:continue-listening`);
+            await command?.def.def.run({ values: {} });
+            expect(toast).toHaveBeenCalledExactlyOnceWith('notConfigured', { type: 'error' });
+            expect(changed).toHaveBeenCalledOnce();
+            ready = true;
+            await command?.def.def.run({ values: {} });
+            expect(source.getAvailability?.()).toEqual({ configured: true });
+            expect(changed).toHaveBeenCalledTimes(2);
+        } finally {
+            dispose();
+        }
+    });
+
+    it('请求续播队列期间，前一首非饭角歌曲更新元数据仍会返回队列', async () => {
+        const { folium, register } = historyTestApi(2);
+        type EpisodeResponse = FanjiaoRpcResponse<FanjiaoEpisode[]>;
+        let resolveEpisodes!: (response: EpisodeResponse) => void;
+        const pendingEpisodes = new Promise<EpisodeResponse>(resolve => { resolveEpisodes = resolve; });
+        const loadEpisodes = vi.fn(() => pendingEpisodes);
+        const dispose = activate({
+            ...folium,
+            rpc: { ...folium.rpc, call: async <T>(_name: string, operation: string) => (
+                operation === 'status' ? { ok: true, data: { configured: true } }
+                    : await loadEpisodes()
+            ) as T },
+        });
+        const previous = { id: 'track', title: 'Previous song', artist: '', album: '', source: 'netease', ref: 'track' };
+        try {
+            const [[source]] = register.mock.calls;
+            emitFoliumEvent('playback.songChanged', { song: previous });
+            const launch = source.capabilities['recommendations@1']!.getPersonalFm!({ station: 'continue:20:99' });
+            await vi.waitFor(() => expect(loadEpisodes).toHaveBeenCalledOnce());
+            emitFoliumEvent('playback.songChanged', { song: { ...previous, title: 'Updated previous song' } });
+            resolveEpisodes({ ok: true, data: episodes });
+            await expect(launch).resolves.toMatchObject([{ id: '99' }, { id: '101' }]);
+        } finally {
+            dispose();
+        }
+    });
+});
+
+describe('饭角听剧记录与断点续播', () => {
+    const song: FoliumSourceSong = { id: 'episode', title: '剧集', artists: [], album: { id: 'album', name: '广播剧' } };
+    const request = (async (operation: keyof FanjiaoResponses) => (
+        operation === 'audioSource' ? { token: 'local-media', url: 'folia-mod://fanjiao/_media/local-media' }
+            : operation === 'hasAudio' ? true : null
+    )) as FanjiaoRequest;
+
+    function playerFixture(enabled = true) {
+        const { folium, toast } = historyTestApi(5);
+        const data = new Map<string, unknown>();
+        const storage: FoliumStorage = {
+            get: async <T>(key: string) => data.get(key) as T | undefined,
+            set: async (key, value) => { data.set(key, structuredClone(value)); },
+            keys: async () => [...data.keys()],
+            has: async key => data.has(key),
+            delete: async key => { data.delete(key); },
+        };
+        const history = createFanjiaoHistory(storage, console);
+        const player = createFanjiaoPlayer(folium, request, history, () => enabled);
+        return { history, player, toast };
+    }
+
+    it.each([
+        { position: 12, duration: 60, completed: false, enabled: true, start: 0, expected: 12 },
+        { position: 5, duration: 0, completed: false, enabled: true, start: 0, expected: 5 },
+        { position: 12, duration: 60, completed: false, enabled: false, start: 0, expected: 0 },
+        { position: 4.9, duration: 60, completed: false, enabled: true, start: 0, expected: 0 },
+        { position: 50, duration: 60, completed: false, enabled: true, start: 0, expected: 0 },
+        { position: 12, duration: 60, completed: true, enabled: true, start: 0, expected: 0 },
+        { position: 12, duration: 60, completed: false, enabled: true, start: 20, expected: 20 },
+    ])('断点 $position/$duration，完成 $completed，续播设置 $enabled，从 $start 请求后播放到 $expected',
+        async ({ position, duration, completed, enabled, start, expected }) => {
+            const { history, player, toast } = playerFixture(enabled);
+            vi.stubGlobal('Audio', TestAudio);
+            try {
+                history.record(song, position, duration, completed);
+                await player.play(song, start);
+                expect(await player.getStatus()).toMatchObject({ positionMs: expected * 1000, isPlaying: true });
+                if (start === 0 && expected > 0) expect(toast).toHaveBeenCalledWith(`Resumed at 0:${String(expected).padStart(2, '0')}`, { type: 'info' });
+                if (start > 0 || expected === 0) expect(toast).not.toHaveBeenCalled();
+            } finally {
+                player.dispose();
+                vi.unstubAllGlobals();
+            }
+        });
+
+    it('到达长集片尾时保存完成，手动回到开头时清除，短集结束时同样保存完成', async () => {
+        const { history, player } = playerFixture();
+        const audio = Object.assign(new TestAudio(), { duration: 60, ended: false });
+        vi.stubGlobal('Audio', function () { return audio; });
+        try {
+            await player.play(song, 45);
+            audio.dispatchEvent(new Event('timeupdate'));
+            audio.currentTime = 50;
+            audio.dispatchEvent(new Event('timeupdate'));
+            expect(await history.getEntry(song.id)).toMatchObject({ completed: true, position: 50 });
+            await player.seek(0);
+            expect(await history.getEntry(song.id)).toMatchObject({ completed: false, position: 0 });
+            audio.duration = 30;
+            audio.currentTime = 30;
+            audio.ended = true;
+            audio.dispatchEvent(new Event('ended'));
+            expect(await history.getEntry(song.id)).toMatchObject({ completed: true, position: 30 });
+        } finally {
+            player.dispose();
+            vi.unstubAllGlobals();
+        }
+    });
+
+    it('已完成分集从头重播后清除完成状态，且暂停后归零不会被旧会话覆盖回原断点', async () => {
+        const { history, player } = playerFixture();
+        const audios: Array<TestAudio & { duration: number; ended: boolean }> = [];
+        vi.stubGlobal('Audio', function () {
+            const next = Object.assign(new TestAudio(), { duration: 120, ended: false });
+            audios.push(next);
+            return next;
+        });
+        try {
+            history.record(song, 120, 120, true);
+            await player.play(song, 0);
+            audios[0].currentTime = 2;
+            audios[0].dispatchEvent(new Event('timeupdate'));
+            await player.pause();
+            expect(await history.getEntry(song.id)).toMatchObject({ position: 2, completed: false });
+
+            await player.play(song, 30);
+            audios[1].currentTime = 30;
+            await player.pause();
+            expect(await history.getEntry(song.id)).toMatchObject({ position: 30, completed: false });
+
+            await history.resetProgress(song.id);
+            expect(await history.getEntry(song.id)).toMatchObject({ position: 0, completed: false });
+
+            await player.play(song, 0);
+            expect(await player.getStatus()).toMatchObject({ positionMs: 0, isPlaying: true });
+            audios[2].currentTime = 8;
+            await player.pause();
+            expect(await history.getEntry(song.id)).toMatchObject({ position: 8, completed: false });
+
+            // Reset while paused, then resume the same live media session: new progress & completion must still save.
+            await history.resetProgress(song.id);
+            expect(await history.getEntry(song.id)).toMatchObject({ position: 0, completed: false });
+            await player.resume();
+            expect(audios).toHaveLength(3);
+            audios[2].currentTime = 70;
+            audios[2].dispatchEvent(new Event('timeupdate'));
+            await player.pause();
+            expect(await history.getEntry(song.id)).toMatchObject({ position: 70, completed: false });
+
+            await player.resume();
+            expect(audios).toHaveLength(3);
+            audios[2].currentTime = 120;
+            audios[2].ended = true;
+            audios[2].dispatchEvent(new Event('ended'));
+            expect(await history.getEntry(song.id)).toMatchObject({ position: 120, completed: true });
+        } finally {
+            player.dispose();
+            vi.unstubAllGlobals();
+        }
+    });
+
+    it.each(['new-play', 'remove-episode', 'reset-progress', 'mark-completed'])('加载队列期间执行 %s，旧请求不能恢复原断点', async action => {
+        const { id, folium, register, toast } = historyTestApi(3);
+        const saved: FanjiaoHistoryEntry[] = ['103', '99'].map((episodeId, index) => ({
+            id: episodeId, albumId: album.id, albumTitle: album.name, title: episodeId,
+            position: 12 + index, duration: 60, completed: false, listenedAt: 100,
+        }));
+        await folium.storage.set('episodeHistory', saved);
+        const queue = saved.map(entry => ({ id: entry.id, title: entry.title, artist: '', album: album.name, source: id, ref: entry.id }));
+        const page = { items: queue, nextCursor: null, total: 2 };
+        let release!: () => void;
+        const pending = new Promise<void>(resolve => { release = resolve; });
+        const getTracks = vi.fn<FoliumClientApi['omni']['getTracks']>().mockResolvedValue(page).mockImplementationOnce(async () => {
+            await pending;
+            return page;
+        });
+        const playSongWithQueue = vi.fn<FoliumClientApi['playback']['playSongWithQueue']>().mockResolvedValue(true);
+        const dispose = activate({
+            ...folium,
+            omni: {
+                ...folium.omni, getTracks,
+                resolveCollection: async () => ({
+                    kind: 'album', source: id, id: album.id, name: album.name, artist: album.author,
+                    coverUrl: null, description: null, trackCount: 2, albumCount: null, publishedAt: null, ref: 'album-ref',
+                }),
+            },
+            playback: {
+                ...folium.playback, playSongWithQueue,
+                getQueue: () => ({ items: [], length: 0, currentIndex: -1, kind: 'queue', version: 'queue-v1' }),
+            },
+        });
+        try {
+            const timeline = register.mock.calls[0][0].capabilities['timeline@1'];
+            const first = timeline?.onOpenItem?.('episode:103');
+            await vi.waitFor(() => expect(getTracks).toHaveBeenCalledOnce());
+            if (action === 'new-play') await timeline?.onOpenItem?.('episode:99');
+            if (action !== 'new-play') await timeline?.onItemAction?.('episode:103', action);
+            release();
+            await first;
+            expect(toast).not.toHaveBeenCalled();
+            if (action === 'remove-episode') {
+                expect(playSongWithQueue).not.toHaveBeenCalled();
+                return;
+            }
+            expect(playSongWithQueue).toHaveBeenCalledExactlyOnceWith(queue[action === 'new-play' ? 1 : 0], {
+                queue, expectedVersion: 'queue-v1', startAtSec: action === 'new-play' ? 13 : 0,
+            });
+        } finally {
+            release();
+            dispose();
+            await folium.storage.delete('episodeHistory');
+        }
+    });
+
+    it.each([0, 2])('在 Folium 2.%i 保留历史设置和受版本约束的续播命令', async minor => {
+        const { id, folium, unregister, changed } = historyTestApi(minor);
+        const saved: FanjiaoHistoryEntry[] = [
+            { id: '103', title: 'First', albumId: album.id, albumTitle: album.name, position: 12, duration: 60, completed: false, listenedAt: 100 },
+            { id: '99', title: 'Second', albumId: album.id, albumTitle: album.name, position: 60, duration: 60, completed: true, listenedAt: 200 },
+        ];
+        const queue = saved.map(({ id: episodeId, title }) => ({ id: episodeId, title, artist: '', album: album.name, source: id, ref: episodeId }));
+        const resolveCollection = vi.fn<FoliumClientApi['omni']['resolveCollection']>().mockResolvedValue({
+            kind: 'album', source: id, id: album.id, name: album.name, artist: album.author,
+            coverUrl: null, description: null, trackCount: 2, albumCount: null, publishedAt: null,
+            ref: 'album-ref',
+        });
+        const getTracks = vi.fn<FoliumClientApi['omni']['getTracks']>().mockResolvedValue({ items: queue, nextCursor: null, total: 2 });
+        const playSongWithQueue = vi.fn<FoliumClientApi['playback']['playSongWithQueue']>().mockResolvedValue(true);
+        await folium.storage.set('episodeHistory', saved);
+        const dispose = activate({
+            ...folium,
+            omni: { ...folium.omni, resolveCollection, getTracks },
+            playback: {
+                ...folium.playback, playSongWithQueue,
+                getQueue: () => ({ items: [], length: 0, currentIndex: -1, kind: 'queue', version: 'queue-v1' }),
+            },
+        });
+        const tabId = `${id}:history`;
+        const commandId = `${id}:continue-listening`;
+        const toggleId = `${id}:toggle-auto-resume`;
+        const settingsId = `${id}:history-settings`;
+        const settings = settingsSectionsRegistry.get(settingsId)?.def.access;
+        try {
+            expect(homeTabsRegistry.get(tabId)).toBeNull();
+            expect(commandsRegistry.get(`${id}:open-history`)).toBeNull();
+            expect(settings?.get()).toMatchObject({ autoResume: true, deviceName: '' });
+            settings?.set({ autoResume: false, deviceName: '书房' });
+            expect(settings?.get()).toMatchObject({ autoResume: false, deviceName: '书房' });
+            const command = commandsRegistry.get(commandId);
+            const toggle = commandsRegistry.get(toggleId);
+            if (minor === 0) {
+                expect(command).toBeNull();
+                expect(toggle).toBeNull();
+                return;
+            }
+            await toggle?.def.def.run({ values: {} });
+            expect(settings?.get()).toMatchObject({ autoResume: true, deviceName: '书房' });
+            await toggle?.def.def.run({ values: {} });
+            expect(settings?.get()).toMatchObject({ autoResume: false, deviceName: '书房' });
+            expect(command).not.toBeNull();
+            await command?.def.def.run({ values: {} });
+            expect(resolveCollection).toHaveBeenCalledExactlyOnceWith({ source: id, kind: 'album', id: album.id });
+            expect(playSongWithQueue).toHaveBeenCalledExactlyOnceWith(queue[0], { queue, expectedVersion: 'queue-v1', startAtSec: 12 });
+            expect(changed).not.toHaveBeenCalled();
+        } finally {
+            settings?.reset();
+            dispose();
+            await folium.storage.delete('episodeHistory');
+            expect(commandsRegistry.get(commandId)).toBeNull();
+            expect(commandsRegistry.get(toggleId)).toBeNull();
+            expect(settingsSectionsRegistry.get(settingsId)).toBeNull();
+            expect(unregister).toHaveBeenCalledOnce();
         }
     });
 });
