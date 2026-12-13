@@ -103,12 +103,13 @@ const SECTION_ICONS: Record<string, React.ComponentType<{ 'aria-hidden'?: boolea
     playlists: Library,
     'recently-added': CalendarPlus,
     'recently-played': History,
+    history: History,
     // 首页 Folia 的标签页签（速记簿「时刻」里打的标签）。
     tags: Hash,
 };
 
 export const SectionIcon: React.FC<{ section: BravaisHomeSection }> = ({ section }) => {
-    const Icon = SECTION_ICONS[section.key] ?? LayoutGrid;
+    const Icon = SECTION_ICONS[section.icon ?? section.key] ?? LayoutGrid;
     return <Icon aria-hidden />;
 };
 

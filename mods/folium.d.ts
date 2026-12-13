@@ -16,7 +16,7 @@
 // 里面的每个文件都算模组的内容），路径改成拷过去的位置。这个文件只给编辑器看，宿主不读它。
 
 /** The Folium version this host implements; mods read it at runtime as `folium.host.folium`. */
-export declare const FOLIUM_VERSION: { readonly major: 2; readonly minor: 2 };
+export declare const FOLIUM_VERSION: { readonly major: 2; readonly minor: 3 };
 
 /** `modid:name`, like a Forge ResourceLocation. The mod id part is added by the host. */
 export type FoliumId = string;
@@ -3050,6 +3050,7 @@ export type FoliumSourceCapabilityId =
     | 'catalog@1'
     | 'recommendations@1'
     | 'explore@1'
+    | 'timeline@1'
     | 'mutations@1'
     | 'covers@1'
     | 'raw@1';
@@ -3089,6 +3090,8 @@ export interface FoliumSourceCapabilities {
     'recommendations@1'?: FoliumSourceRecommendations;
     /** The source's own recommendation page. */
     'explore@1'?: FoliumSourceExplore;
+    /** The source's own horizontal timeline page (e.g. listening history). */
+    'timeline@1'?: FoliumSourceTimeline;
     /** Changes to the account: likes, playlists, saved albums. */
     'mutations@1'?: FoliumSourceMutations;
     /** How the source's cover pictures are asked for a size. */
@@ -4146,6 +4149,116 @@ export interface FoliumSourceExplore {
     getSectionItems?(cursor: string): Promise<{ items: FoliumSourceExploreItem[]; moreCursor?: string }>;
     /** Of songs played here, which song the source shows each as, by id; null for itself. */
     songsShownAs?(songs: FoliumSourceSong[]): Promise<Record<string, FoliumSourceSong | null>>;
+}
+
+/** Folium 2: a mode option on a source timeline (`timeline@1`). */
+export interface FoliumSourceTimelineOption {
+    /** Stable option id. */
+    id: string;
+    /** Localized label. */
+    label: FoliumText;
+}
+
+/** Folium 2: an item-level action on a source timeline (`timeline@1`). */
+export interface FoliumSourceTimelineAction {
+    /** Stable action id. */
+    id: string;
+    /** Localized label. */
+    label: FoliumText;
+    /** Optional icon name. */
+    icon?: string;
+    /** Marks destructive actions. */
+    danger?: boolean;
+}
+
+/** Folium 2: an online collection opened natively from a timeline tile (`timeline@1`). */
+export interface FoliumSourceTimelineOpenTarget {
+    /** Collection kind. */
+    kind: 'album' | 'playlist' | 'artist';
+    /** Collection id within this source. */
+    id: string;
+    /** Optional display title for the opening transition. */
+    name?: string;
+    /** Optional cover URL for the opening transition. */
+    coverUrl?: string;
+}
+
+/** Folium 2: one card inside a timeline bucket (`timeline@1`). */
+export interface FoliumSourceTimelineItem {
+    /** Stable item id within the snapshot. */
+    id: string;
+    /** Display kind of the item. */
+    kind: 'album' | 'track' | 'playlist';
+    /** Primary title. */
+    title: string;
+    /** Secondary line (e.g. latest episode title or drama name). */
+    subtitle?: string;
+    /** Status or progress label (e.g. `00:21 / 32:02` or completed label). */
+    statusBadge?: FoliumText;
+    /** Renders the completed accent on the status label and progress bar. */
+    completed?: boolean;
+    /** 0..1 playback progress ratio. */
+    progress?: number;
+    /** Fallback cover URL. */
+    coverUrl?: string;
+    /** Multi-aspect cover URLs for portrait / square / landscape tiles. */
+    coverVariants?: Readonly<{ landscape?: string; portrait?: string; square?: string }>;
+    /** Native collection target; triggers cover-flight navigation when provided. */
+    openTarget?: FoliumSourceTimelineOpenTarget;
+    /** Item-level menu actions (e.g. mark completed, reset progress, remove). */
+    actions?: readonly FoliumSourceTimelineAction[];
+    /** Extra text matched by in-page filtering. */
+    searchText?: string;
+}
+
+/** Folium 2: one chronological bucket in a timeline snapshot (`timeline@1`). */
+export interface FoliumSourceTimelineBucket {
+    /** Stable bucket id. */
+    id: string;
+    /** Primary label shown on the section header. */
+    label: FoliumText;
+    /** Optional short uppercase secondary label beside the primary label. */
+    sublabel?: FoliumText;
+    /** Items inside this bucket, ordered from most recent to earliest. */
+    items: readonly FoliumSourceTimelineItem[];
+}
+
+/** Folium 2: a snapshot of the source's timeline page (`timeline@1`). */
+export interface FoliumSourceTimelineSnapshot {
+    /** Whether the timeline is currently loading. */
+    loading?: boolean;
+    /** Message shown when there are no visible items. */
+    emptyMessage?: FoliumText;
+    /** View mode toggles shown in the timeline panel (e.g. by drama / by episode). */
+    modes?: readonly FoliumSourceTimelineOption[];
+    /** Active mode id. */
+    activeModeId?: string;
+    /** Time buckets ordered from most recent to earliest. */
+    buckets: readonly FoliumSourceTimelineBucket[];
+}
+
+/** Folium 2: `timeline@1`, a source's own timeline page (e.g. listening history). */
+export interface FoliumSourceTimeline {
+    /** Localized tab label shown in the online home seam. */
+    readonly label?: FoliumText;
+    /** Optional icon key shown in the seam (`history` by default). */
+    readonly icon?: string;
+    /** Whether the timeline can be opened without signing in. */
+    readonly publicTimeline?: boolean;
+    /** Synchronous snapshot of the timeline (reference-stable between updates). */
+    getSnapshot(): FoliumSourceTimelineSnapshot;
+    /** Subscribes to snapshot updates; returns an unsubscribe function. */
+    subscribe(listener: () => void): () => void;
+    /** Called when the timeline tab becomes active. */
+    onActivate?(): void;
+    /** Called when the timeline tab becomes inactive. */
+    onDeactivate?(): void;
+    /** Selects a view mode (`modes[].id`). */
+    onSelectMode?(modeId: string): void;
+    /** Plays or opens a timeline item directly (e.g. resuming a drama or episode). */
+    onOpenItem?(itemId: string): void | Promise<void>;
+    /** Runs an item-level action (`item.actions[].id`). */
+    onItemAction?(itemId: string, actionId: string): void | Promise<void>;
 }
 
 /** Folium 2: `mutations@1`. A song or a list is given as the DTO, or as its id alone. */

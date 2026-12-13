@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { SEAM_EDGE_MARGIN } from '@/components/wall/seamPlan';
+import { getSeamBoundaryX, SEAM_EDGE_MARGIN } from '@/components/wall/seamPlan';
 import { getViewLineX } from '@/components/wall/wallView';
 import { computeBravaisFrame, planPosterOpening, tiltEdgeRoom, type BravaisFrameInput } from '@/library/suites/bravais/bravaisFrame';
-import { BRAVAIS_SEAM_FULL_WIDTH } from '@/library/suites/bravais/bravaisConstants';
-import { tiltedScreenBox, resolveTiltedRevealCenter } from '@/library/suites/bravais/bravaisTiltReveal';
+import { BRAVAIS_METRICS, BRAVAIS_SEAM_FULL_WIDTH, getBravaisScale } from '@/library/suites/bravais/bravaisConstants';
+import { tiltedScreenBox, resolveTiltedRevealCenter, resolveTimelineReveal } from '@/library/suites/bravais/bravaisTiltReveal';
+import { BRAVAIS_BLOCK_SHAPE } from '@/library/suites/bravais/bravaisWallShape';
 
 // test/unit/library/bravais/bravaisTiltReveal.test.ts
 // 海报在场时的键盘让位：按倾斜后画出来的样子让磁贴完整可见（左右也挪，不再只上下）；能让海报整张张开时优先，往回走时
@@ -142,5 +143,39 @@ describe('tilted info strip reveal', () => {
         const next = stripReveal(rect);
         expectOnScreen(rect, stripFrame(next));
         expect(computeBravaisFrame(stripFrame(next)).seam.width).toBeLessThan(STRIP);
+    });
+
+});
+
+describe('expanded timeline tile reveal', () => {
+    const reveal = (width: number, tiltDeg: number, seamWidth: number) => {
+        const rect = BRAVAIS_BLOCK_SHAPE.grownBlock(-1, -1, 4)?.find(slot => slot.slotIndex === 4);
+        if (!rect) throw new Error('Expected a grown timeline slot');
+        const view = { width, height: 820, scale: getBravaisScale(width) };
+        const frame = { center: { x: 0, y: 0 }, view, anchorX: -4, openWidth: seamWidth, contentWidth: seamWidth, hidden: false, tiltDeg };
+        const placement = resolveTimelineReveal({
+            rect, frame, seamWidth, pad: PAD, bottomInset: INSET, blockWidth: BRAVAIS_BLOCK_SHAPE.blockSize.width, centered: true,
+        });
+        const placed = { ...frame, anchorX: placement.anchorX, center: placement.center };
+        const box = tiltedScreenBox(placement.rect, placed);
+        expect(box.left).toBeGreaterThanOrEqual(PAD - 1);
+        expect(box.right).toBeLessThanOrEqual(view.width - PAD + 1);
+        expect(box.top).toBeGreaterThanOrEqual(PAD - 1);
+        expect(box.bottom).toBeLessThanOrEqual(view.height - INSET + 1);
+        return { placement, original: rect, seam: computeBravaisFrame(placed).seam };
+    };
+
+    it.each([-4, 0])('fits the 1366×820 card and full timeline at %s degrees', tiltDeg => {
+        const { placement, original, seam } = reveal(1366, tiltDeg, 340);
+        if (tiltDeg === -4) expect(placement.anchorX).toBe(getSeamBoundaryX(-1, BRAVAIS_METRICS));
+        expect(placement.rect).toBe(original);
+        expect(seam.visible).toBe(true);
+        expect(seam.width).toBeCloseTo(340);
+    });
+
+    it('fits all four card edges and lets the timeline recede on a 390px viewport', () => {
+        const { placement, original, seam } = reveal(390, -4, 338);
+        expect(placement.rect.width).toBeLessThan(original.width);
+        expect(seam.visible).toBe(false);
     });
 });

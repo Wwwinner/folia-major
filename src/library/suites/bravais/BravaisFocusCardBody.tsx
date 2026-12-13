@@ -50,6 +50,7 @@ type BravaisFocusCardBodyProps = {
     /** 这张是正在播放的那首（它在队列里，但入队对它不起作用）。 */
     current: boolean;
     titleWidth: number;
+    subtitle?: string;
     actions: BravaisFocusCardActions;
 };
 
@@ -59,23 +60,16 @@ const handled = (run: () => void) => (event: MouseEvent<HTMLButtonElement>) => {
     run();
 };
 
-const BravaisFocusCardBody: React.FC<BravaisFocusCardBodyProps> = ({ slotKey, item, queued, current, titleWidth, actions }) => {
+export const BravaisFocusCardMenu: React.FC<Pick<BravaisFocusCardBodyProps, 'slotKey' | 'item' | 'actions'>> = ({ slotKey, item, actions }) => {
     const { t } = useTranslation();
-    const artists = item.artists ?? [];
-    const canOpenAlbum = Boolean(item.album) && actions.canOpenAlbum(item.key);
     // B7：右上角「⋯」——条目动作（声明 ∩ 控制器能力，由 surface 给出；没有就不显示）。
     const menu = actions.menuFor(item.key);
     const [isMenuOpen, setIsMenuOpen] = useState(false);
-    const toggles = current && actions.togglesCurrent;
-    const isPlaying = usePlaybackStore(state => toggles && selectDisplayPlayerState(state) === PlayerState.PLAYING);
-    const entersLattice = usePlaybackEntryViewStore(state => resolvePlaybackSurface(state.playbackEntryView) === 'lattice');
-    const playLabel = toggles
-        ? t(isPlaying ? 'libraryBravais.pausePlayback' : 'libraryBravais.resumePlayback')
-        : t('libraryBravais.playNow');
-    const enterLabel = t(entersLattice ? 'libraryBravais.enterLattice' : 'libraryBravais.enterPlayer');
     return (
         <>
-        <BravaisTileQuickActions slotKey={slotKey} item={item} actions={actions} beside={menu.length > 0 ? 'more' : undefined} />
+        {item.kind === 'track' && (
+            <BravaisTileQuickActions slotKey={slotKey} item={item} actions={actions} beside={menu.length > 0 ? 'more' : undefined} />
+        )}
         {menu.length > 0 && (
             <span className="bravais-focus-more">
                 <button
@@ -110,9 +104,28 @@ const BravaisFocusCardBody: React.FC<BravaisFocusCardBodyProps> = ({ slotKey, it
                 )}
             </span>
         )}
+        </>
+    );
+};
+
+const BravaisFocusCardBody: React.FC<BravaisFocusCardBodyProps> = ({ slotKey, item, queued, current, titleWidth, subtitle, actions }) => {
+    const { t } = useTranslation();
+    const artists = item.artists ?? [];
+    const canOpenAlbum = Boolean(item.album) && actions.canOpenAlbum(item.key);
+    const toggles = current && actions.togglesCurrent;
+    const isPlaying = usePlaybackStore(state => toggles && selectDisplayPlayerState(state) === PlayerState.PLAYING);
+    const entersLattice = usePlaybackEntryViewStore(state => resolvePlaybackSurface(state.playbackEntryView) === 'lattice');
+    const playLabel = toggles
+        ? t(isPlaying ? 'libraryBravais.pausePlayback' : 'libraryBravais.resumePlayback')
+        : t('libraryBravais.playNow');
+    const enterLabel = t(entersLattice ? 'libraryBravais.enterLattice' : 'libraryBravais.enterPlayer');
+    return (
+        <>
+        <BravaisFocusCardMenu slotKey={slotKey} item={item} actions={actions} />
         <span className="lattice-poster-copy bravais-focus-copy" data-bravais-focus-card={item.key}>
             <WallTitle title={item.title} expanded targetPosterWidth={titleWidth} />
             <span className="bravais-focus-links">
+                {subtitle && <span>{subtitle}</span>}
                 {artists.map((name, index) => (
                     <React.Fragment key={`${index}:${name}`}>
                         {index > 0 && <i>,</i>}
@@ -166,7 +179,7 @@ const BravaisFocusCardBody: React.FC<BravaisFocusCardBodyProps> = ({ slotKey, it
                         <Maximize2 aria-hidden />
                     </button>
                 )}
-                <button
+                {item.canEnqueue !== false && <button
                     type="button"
                     className={`bravais-chrome-button${queued && !current ? ' has-hover-label' : ''}`}
                     data-bravais-action="enqueue"
@@ -186,7 +199,7 @@ const BravaisFocusCardBody: React.FC<BravaisFocusCardBodyProps> = ({ slotKey, it
                             {queued ? t('libraryBravais.inQueue') : t('libraryBravais.addToQueue')}
                         </>
                     )}
-                </button>
+                </button>}
             </span>
         </span>
         </>

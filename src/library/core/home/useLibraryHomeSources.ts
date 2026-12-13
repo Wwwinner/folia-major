@@ -12,7 +12,7 @@ import type {
 import type { LibraryAccountController } from '../account/account.contract';
 import { homeGroupOfTab, isOnlineHomeTab, resolveHomeGroups, resolveHomeOnlineSource, resolveHomeTabs, resolveOnlineHomeTab, translateHomeTabs } from './homeSources';
 import { resolveActiveProviderSummary } from '../account/accountRules';
-import { readOnlineProviderCapabilities, readOnlineProviderLabel } from './online/onlineHomeProvider.service';
+import { readOnlineProviderCapabilities, readOnlineProviderLabel, readOnlineProviderTimelineMeta } from './online/onlineHomeProvider.service';
 import { useSearchNavigationStore } from '../../../stores/useSearchNavigationStore';
 import { useHomeLayoutSettingsStore } from '../../../stores/useHomeLayoutSettingsStore';
 import { usePersonalFmCatalog } from '../../../hooks/usePersonalFmCatalog';
@@ -89,25 +89,32 @@ export const useLibraryHomeSources = ({
     const personalFmSelection = usePersonalFmModeStore(state => selectProviderPersonalFm(state, providerId));
     const provider = useMemo(() => resolveActiveProviderSummary(providers, providerId), [providerId, providers]);
     const capabilities = readOnlineProviderCapabilities(providerId);
-    const { userLibrary, playlists: canListPlaylists, userAlbums, recommendations, personalFmModes, explore } = capabilities;
+    const timelineMeta = readOnlineProviderTimelineMeta(providerId);
+    const { userLibrary, playlists: canListPlaylists, userAlbums, recommendations, personalFmModes, explore, timeline, publicTimeline } = capabilities;
+    const timelineLabel = timelineMeta?.label;
+    const timelineIcon = timelineMeta?.icon;
+    const timelinePublic = timelineMeta?.publicTimeline === true;
     const online = useMemo(() => resolveHomeOnlineSource({
         providerId,
         provider,
-        capabilities: { ...capabilities, userLibrary, playlists: canListPlaylists, userAlbums, recommendations, personalFmModes, explore },
+        capabilities: { ...capabilities, userLibrary, playlists: canListPlaylists, userAlbums, recommendations, personalFmModes, explore, timeline, publicTimeline },
         fallbackLabel: readOnlineProviderLabel(providerId),
         platformAvailable: true,
+        timelineMeta: timelineLabel || timelineIcon || timelinePublic
+            ? { ...(timelineLabel ? { label: timelineLabel } : {}), ...(timelineIcon ? { icon: timelineIcon } : {}), publicTimeline: timelinePublic }
+            : null,
     // eslint-disable-next-line react-hooks/exhaustive-deps -- capabilities 每次读都是新对象，有意按下面用到的几个开关比较
     }), [
         // capabilities 每次读都是新对象：按用到的几个开关比较。
-        canListPlaylists, explore, personalFmModes, provider, providerId, recommendations, userAlbums, userLibrary,
+        canListPlaylists, explore, personalFmModes, provider, providerId, publicTimeline, recommendations, timeline, timelineIcon, timelineLabel, timelinePublic, userAlbums, userLibrary,
     ]);
 
-    const tab = resolveOnlineHomeTab(requestedTab, online, visibility.radio);
+    const tab = resolveOnlineHomeTab(requestedTab, online, visibility.radio, visibility.explore);
     const setTab = useCallback((key: HomeViewTab, fromGroup = false) => {
         const publicFallback = fromGroup && key === 'radio'
-            && resolveOnlineHomeTab(rememberedOnlineTab, online, visibility.radio) === 'radio';
+            && resolveOnlineHomeTab(rememberedOnlineTab, online, visibility.radio, visibility.explore) === 'radio';
         setStoredTab(publicFallback ? rememberedOnlineTab : key);
-    }, [online, rememberedOnlineTab, setStoredTab, visibility.radio]);
+    }, [online, rememberedOnlineTab, setStoredTab, visibility.explore, visibility.radio]);
     useEffect(() => {
         // 沿用旧探索页的回落规则；临时显示公开推荐不改写用户记住的页签。
         if (storedTab === 'explore' && tab === 'playlist') setStoredTab('playlist');

@@ -25,11 +25,14 @@ export const readPanelHistoryMarker = (): string | null => {
 export const openBravaisPanel = (layerKey: string) => {
     if (useBravaisUiStore.getState().panelFor === layerKey) return;
     const record = currentRecord() ?? {};
-    const index = typeof record.appHistoryIndex === 'number' ? record.appHistoryIndex : 0;
-    try {
-        window.history.pushState({ ...record, appHistoryIndex: index + 1, [MARKER]: layerKey }, '', window.location.hash || undefined);
-    } catch {
-        // 写不了 history（极少见）：面板照开，只是浏览器后退不经过它。
+    // 换首页页签会收起面板而保留记录；切回再展开时复用它，避免后退一步仍是同一个面板。
+    if (record[MARKER] !== layerKey) {
+        const index = typeof record.appHistoryIndex === 'number' ? record.appHistoryIndex : 0;
+        try {
+            window.history.pushState({ ...record, appHistoryIndex: index + 1, [MARKER]: layerKey }, '', window.location.hash || undefined);
+        } catch {
+            // 写不了 history（极少见）：面板照开，只是浏览器后退不经过它。
+        }
     }
     useBravaisUiStore.setState({ panelFor: layerKey });
 };

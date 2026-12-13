@@ -1,10 +1,13 @@
-import { useCallback, useMemo, useRef, type MutableRefObject, type RefObject } from 'react';
+import { useCallback, useEffect, useMemo, useRef, type MutableRefObject, type RefObject } from 'react';
 import type { WallViewCenter } from '../../../components/wall/wallView';
 import type { WallDirection } from '../../../components/wall/wallNavigation';
 import type { WallSlot } from '../../../components/wall/wallSlots';
 import { BRAVAIS_BLOCK_SHAPE, shapeSlotFromKey, type BravaisWallShape } from './bravaisWallShape';
 import { findNearestSlot, resolveSlotFace, resolveSlotItem, type BravaisDisplay } from './bravaisDisplay';
 import { findDisplayItemSlot } from './bravaisItemSlots';
+import { noteCoverFlightSource } from './bravaisCoverFlight';
+import { resolveBravaisTileCover } from './bravaisProjection';
+import { BRAVAIS_CAMERA_TWEEN_S } from './bravaisConstants';
 import type { BravaisHomeShortcut } from './bravaisHomeModels';
 import { resolveEscapeStep, type BravaisKeyAction } from './bravaisKeyboardModel';
 import type { BravaisHomeKeyAction } from './bravaisHomeKeys';
@@ -12,7 +15,7 @@ import { findAdjacentSlot } from './bravaisNavigation';
 import { setBravaisPendingOrigin } from './bravaisStageStore';
 import { armBravaisPlayingCard } from './bravaisPlayingCard';
 import { closeBravaisPanel } from './bravaisPanelHistory';
-import { setBravaisWallHoverKey, useBravaisUiStore } from './bravaisUiStore';
+import { cancelBravaisTimelineLocate, setBravaisWallHoverKey, useBravaisUiStore } from './bravaisUiStore';
 import { setBravaisSearchOpen } from './bravaisHomeUiStore';
 import { useBravaisSeamStore } from './bravaisSeamLevel';
 import { canTakeSeamFocus, resolveSeamEntry, resolveSeamStep } from './bravaisSeamFocus';
@@ -95,6 +98,13 @@ export const useBravaisInteractions = ({
 }) => {
     // 只取 focus 里身份稳定的成员：磁贴的 handlers 要跨渲染保持同一个对象，否则每张磁贴的 memo 都会失效。
     const { focusSlot, expand, collapse, expandedRef, focusedRef, drawnRect } = focus;
+    const timelineOpenFrameRef = useRef<number | null>(null);
+    const cancelTimelineOpen = useCallback(() => {
+        if (timelineOpenFrameRef.current === null) return;
+        cancelAnimationFrame(timelineOpenFrameRef.current);
+        timelineOpenFrameRef.current = null;
+    }, []);
+    useEffect(() => cancelTimelineOpen, [cancelTimelineOpen]);
     const itemAt = useCallback((slotKey: string | null) => {
         const slot = bravaisSlotFromKey(slotKey, displayRef.current?.shape);
         return slot ? resolveSlotItem(displayRef.current, slot) : null;
@@ -108,6 +118,91 @@ export const useBravaisInteractions = ({
         open();
     }, [displayRef]);
 
+    const dismissFocusCard = useCallback(() => {
+        cancelBravaisTimelineLocate();
+        cancelTimelineOpen();
+        collapse();
+        if (displayRef.current?.layer.home?.timelinePanel) focusSlot(null);
+    }, [cancelTimelineOpen, collapse, displayRef, focusSlot]);
+
+    const timelineTile = useCallback((itemKey: string, slot: WallSlot) => fieldRef.current?.querySelector<HTMLElement>(
+        `.bravais-tile[data-bravais-slot="${CSS.escape(slot.key)}"][data-library-card="${CSS.escape(itemKey)}"]`,
+    ), [fieldRef]);
+
+    const openTimelineCollection = useCallback((itemKey: string, slot: WallSlot | null) => {
+        const current = displayRef.current;
+        const open = current?.layer.onOpenItem;
+        if (!current?.layer.home?.timelinePanel || !open) return;
+        const item = slot ? resolveSlotItem(current, slot) : null;
+        if (!slot || !item || item.direct) {
+            dismissFocusCard();
+            open(itemKey);
+            return;
+        }
+        // Measure the live outer tile before collapsing its block reflow or changing layers.
+        if (item.kind === 'album' || item.albumCoverUrl) {
+            const tile = timelineTile(itemKey, slot);
+            if (tile) {
+                const rect = drawnRect(slot);
+                noteCoverFlightSource(tile, itemKey, slot.key, resolveBravaisTileCover(item, rect.width, rect.height), item.albumCoverUrl ?? item.coverUrl);
+            }
+        }
+        collapse();
+        openFrom(slot.key, () => open(itemKey));
+    }, [collapse, dismissFocusCard, displayRef, drawnRect, openFrom, timelineTile]);
+
+    const openTimelineRow = useCallback((itemKey: string) => {
+        cancelTimelineOpen();
+        const current = displayRef.current;
+        const expanded = bravaisSlotFromKey(expandedRef.current, current?.shape);
+        const slot = expanded && resolveSlotItem(current, expanded)?.key === itemKey
+            ? expanded
+            : findDisplayItemSlot(current, itemKey, seamPointOf(frameRef.current));
+        const item = slot ? resolveSlotItem(current, slot) : null;
+        const view = frameRef.current.view;
+        if (!current || !slot || !view || item?.direct
+            || !(item?.albumCoverUrl || (item?.kind === 'album' && item.coverUrl))) {
+            openTimelineCollection(itemKey, slot);
+            return;
+        }
+        const isVisible = () => {
+            const rect = timelineTile(itemKey, slot)?.getBoundingClientRect();
+            return rect && rect.right > 0 && rect.left < view.width && rect.bottom > 0 && rect.top < view.height;
+        };
+        if (isVisible()) {
+            openTimelineCollection(itemKey, slot);
+            return;
+        }
+        // Bring a culled source into view before opening, so the flight can start at the actual tile.
+        focusSlot(slot);
+        expand(slot, { centered: true, keepSeam: true });
+        const deadline = performance.now() + BRAVAIS_CAMERA_TWEEN_S * 1000 + 200;
+        const openWhenVisible = () => {
+            timelineOpenFrameRef.current = null;
+            const display = displayRef.current;
+            if (expandedRef.current !== slot.key || display?.layer.key !== current.layer.key || resolveSlotItem(display, slot)?.key !== itemKey) return;
+            if (isVisible() || performance.now() >= deadline) {
+                openTimelineCollection(itemKey, slot);
+                return;
+            }
+            timelineOpenFrameRef.current = requestAnimationFrame(openWhenVisible);
+        };
+        openWhenVisible();
+    }, [cancelTimelineOpen, displayRef, expand, expandedRef, focusSlot, frameRef, openTimelineCollection, timelineTile]);
+
+    const play = useCallback((slotKey: string) => {
+        const item = itemAt(slotKey);
+        const layer = displayRef.current?.layer;
+        if (!item || !layer) return;
+        const toggle = playbackRef.current.toggle;
+        if (toggle && layer.nowPlayingKey === item.key) {
+            toggle();
+            return;
+        }
+        armBravaisPlayingCard(layer.key, item.key);
+        layer.onPlayItem?.(item.key);
+    }, [displayRef, itemAt, playbackRef]);
+
     const handlers = useMemo<BravaisTileHandlers>(() => ({
         activate: slotKey => {
             const slot = bravaisSlotFromKey(slotKey, displayRef.current?.shape);
@@ -116,7 +211,7 @@ export const useBravaisInteractions = ({
             if (!slot || !item || !layer) {
                 // 窗不是墙面：点它没有反应（聚焦卡仍展开）。
                 if (slot && resolveSlotFace(displayRef.current, slot).kind === 'window') return;
-                collapse();
+                dismissFocusCard();
                 return;
             }
             focusSlot(slot);
@@ -129,6 +224,20 @@ export const useBravaisInteractions = ({
             // 删除模式：点磁贴只把键盘焦点放上去，不展开聚焦卡（移出用 X 或 Delete，双击照常播放）。
             if (item.removable) {
                 collapse();
+                return;
+            }
+            if (layer.home?.timelinePanel) {
+                cancelBravaisTimelineLocate();
+                cancelTimelineOpen();
+                if (expandedRef.current !== slotKey) {
+                    expand(slot, { keepSeam: true });
+                    return;
+                }
+                if (item.kind === 'track') {
+                    if (!item.unavailable) play(slotKey);
+                    return;
+                }
+                openTimelineCollection(item.key, slot);
                 return;
             }
             if (item.kind === 'track') {
@@ -155,18 +264,7 @@ export const useBravaisInteractions = ({
             const item = itemAt(slotKey);
             if (item?.hideable) displayRef.current?.layer.home?.onToggleHidden?.(item.key);
         },
-        play: slotKey => {
-            const item = itemAt(slotKey);
-            const layer = displayRef.current?.layer;
-            if (!item || !layer) return;
-            const toggle = playbackRef.current.toggle;
-            if (toggle && layer.nowPlayingKey === item.key) {
-                toggle();
-                return;
-            }
-            armBravaisPlayingCard(layer.key, item.key);
-            layer.onPlayItem?.(item.key);
-        },
+        play,
         // #834 双击歌曲磁贴直接播放。与聚焦卡的播放键不同，双击正在播放的那首不会把它暂停：只在它停着时继续。
         // 批量模式里双击仍只是两下切换选中；放不了的歌（播放键是灰的）不播。
         playFromWall: slotKey => {
@@ -224,13 +322,13 @@ export const useBravaisInteractions = ({
             }
             layer.entries.onMenuAction(item.key, actionId);
         },
-        // 悬停磁贴：列表面板开着时高亮并滚到对应的行（列表 ↔ 墙联动）。
+        // 集合列表仍跟着墙面悬停，时间线只跟随展开的磁贴。
         hover: slotKey => {
             const layer = displayRef.current?.layer;
-            if (!layer || useBravaisUiStore.getState().panelFor !== layer.key) return;
+            if (!layer || layer.home?.timelinePanel || useBravaisUiStore.getState().panelFor !== layer.key) return;
             setBravaisWallHoverKey(slotKey ? itemAt(slotKey)?.key ?? null : null);
         },
-    }), [collapse, displayRef, expand, expandedRef, focusSlot, hasEnter, itemAt, openFrom, playbackRef, togglesCurrent]);
+    }), [cancelTimelineOpen, collapse, dismissFocusCard, displayRef, expand, expandedRef, focusSlot, hasEnter, itemAt, openFrom, openTimelineCollection, play, playbackRef, togglesCurrent]);
 
     const hasContent = useCallback((slot: WallSlot) => resolveSlotItem(displayRef.current, slot) !== null, [displayRef]);
 
@@ -251,8 +349,8 @@ export const useBravaisInteractions = ({
 
     /** 回墙：上次的焦点磁贴；没有就是有限拼贴的 rank 0，无限墙上离缝最近的一张（不为它挪远相机）。 */
     const returnToWall = useCallback(() => {
-        focusWall();
         const display = displayRef.current;
+        focusWall();
         const current = bravaisSlotFromKey(focusedRef.current, displayRef.current?.shape);
         if (current && hasContent(current)) {
             focusSlot(current, { reveal: true });
@@ -320,18 +418,21 @@ export const useBravaisInteractions = ({
         // Tab / Shift+Tab 都是「换到另一站」（只有两站，反向也是同一个去处）。
         if (action.type === 'tab') return handleTab(target);
         if (action.type === 'escape') {
+            const timeline = Boolean(layer.home?.timelinePanel);
+            if (timeline && cancelBravaisTimelineLocate() && expandedRef.current === null) return true;
+            const panelOpen = useBravaisUiStore.getState().panelFor === layer.key;
             const step = resolveEscapeStep({
                 hasForm: Boolean(layer.entries?.hasForm),
                 hasFocusCard: expandedRef.current !== null,
-                hasKeyboardFocus: focusedRef.current !== null,
+                hasKeyboardFocus: !timeline && focusedRef.current !== null,
                 hasDeleteMode: Boolean(layer.entries?.deleteMode),
-                hasPanel: useBravaisUiStore.getState().panelFor === layer.key,
+                hasPanel: !timeline && panelOpen,
                 hasViewMode: Boolean(layer.entries?.hasViewMode),
                 hasQuery: Boolean(layer.entries?.hasQuery),
                 canGoBack: Boolean(layer.onBack),
             });
             if (step === 'form') layer.entries?.cancelForm?.();
-            else if (step === 'focus-card') collapse();
+            else if (step === 'focus-card') dismissFocusCard();
             else if (step === 'keyboard-focus') focusSlot(null);
             else if (step === 'delete-mode') layer.entries?.deleteMode?.exit();
             else if (step === 'panel') closeBravaisPanel();
@@ -343,8 +444,8 @@ export const useBravaisInteractions = ({
         // B9 首页：F6 切页签；批量模式的 Ctrl+A / Ctrl+Enter / Delete（不在首页、不在批量模式时不接，按键照常放行）。
         if (action.type === 'cycle-tab') return layer.home?.cycleTab?.(action.delta) ?? false;
         if (action.type === 'open-search') {
-            // 目录树面板开着（批量模式）时 `/` 是过滤字符（命令面板经 ownInput 交给缝里的输入位），不开搜索。
-            if (!layer.seam.home || useBravaisUiStore.getState().panelFor === layer.key) return false;
+            // 目录树面板或时间线条开着时不经 `/` 呼出全局搜索。
+            if (!layer.seam.home || useBravaisUiStore.getState().panelFor === layer.key || layer.home?.timelinePanel) return false;
             if (useBravaisSeamStore.getState().level === 'hidden') useBravaisSeamStore.getState().restore();
             setBravaisSearchOpen(true);
             return true;
@@ -420,7 +521,7 @@ export const useBravaisInteractions = ({
         if (action.type === 'enter') {
             // 删除模式里不展开聚焦卡（与点磁贴一样）：Enter 不做事，移出用 Delete。
             if (item.removable) return true;
-            if (item.kind !== 'track') handlers.activate(focused.key);
+            if (layer.home?.timelinePanel || item.kind !== 'track') handlers.activate(focused.key);
             else if (expandedRef.current === focused.key) handlers.play(focused.key);
             else expand(focused);
             return true;
@@ -430,7 +531,7 @@ export const useBravaisInteractions = ({
         else if (action.type === 'open-album') handlers.openAlbum(focused.key);
         else if (action.type === 'open-artist') handlers.openArtist(focused.key, 0);
         return true;
-    }, [collapse, displayRef, drawnRect, expand, expandedRef, focusSlot, focusWall, focusedRef, frameRef, handleTab, handlers, hasContent, isInSeam, itemAt, moveInSeam, seedSlot, tweenTo]);
+    }, [dismissFocusCard, displayRef, drawnRect, expand, expandedRef, focusSlot, focusWall, focusedRef, frameRef, handleTab, handlers, hasContent, isInSeam, itemAt, moveInSeam, seedSlot, tweenTo]);
 
     /**
      * 缝里的直达入口（特殊集合）：与点墙上那张卡同一条打开路径。先在墙上找这一项此刻屏内离缝最近的一份，找得到就把它记成
@@ -463,5 +564,5 @@ export const useBravaisInteractions = ({
         shortcut.open();
     }, [collapse, displayRef, frameRef, openFrom]);
 
-    return { handlers, handleAction, itemAt, seedSlot, focusWall, focusSeamWhenOpen, openShortcut };
+    return { handlers, handleAction, itemAt, seedSlot, focusWall, focusSeamWhenOpen, openShortcut, openTimelineRow, dismissFocusCard };
 };

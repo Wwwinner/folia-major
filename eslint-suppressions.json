@@ -8092,9 +8092,6 @@
     }
   },
   "src/library/suites/bravais/useBravaisFocus.ts": {
-    "@eslint-community/eslint-comments/require-description": {
-      "count": 1
-    },
     "@typescript-eslint/no-deprecated": {
       "count": 1
     }

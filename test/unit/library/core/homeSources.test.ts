@@ -151,6 +151,27 @@ describe('home tabs', () => {
         expect(keysOf(withPage, { ...visibility, explore: false })).toEqual(['playlist', 'radio', 'albums']);
     });
 
+    it('hides unavailable playlist/album tabs for accountless sources and exposes public timeline in the explore slot', () => {
+        const visibility = { folia: false, playlist: true, radio: true, explore: true, albums: true, local: false };
+        const accountlessTimeline = source({
+            provider: summary({ requiresAccount: false, availability: { configured: true } }),
+            capabilities: { ...NONE, recommendations: true, timeline: true, publicTimeline: true },
+            timelineMeta: { label: '听剧', icon: 'history', publicTimeline: true },
+        });
+        const tabs = translateHomeTabs(resolveHomeTabs({
+            visibility,
+            navidromeEnabled: false,
+            online: accountlessTimeline,
+            localAvailability: supported,
+        }), t);
+        expect(tabs.map(tab => [tab.key, tab.label, tab.icon])).toEqual([
+            ['radio', 'home.radioTab', undefined],
+            ['explore', '听剧', 'history'],
+        ]);
+        expect(resolveOnlineHomeTab('explore', accountlessTimeline, true)).toBe('explore');
+        expect(resolveOnlineHomeTab('playlist', accountlessTimeline, true)).toBe('radio');
+    });
+
     it('gives each unavailable tab its reason, naming the provider', () => {
         const tabs = translateHomeTabs(resolveHomeTabs({
             visibility: { folia: false, playlist: true, radio: true, explore: false, albums: true, local: true },

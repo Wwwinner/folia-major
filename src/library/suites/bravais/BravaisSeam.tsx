@@ -49,6 +49,7 @@ type BravaisSeamProps = {
     /** B7：完整信息条的「列表」与列表面板的动作。 */
     openList?: () => void;
     panel?: BravaisPanelActions;
+    timelineSelectionKey?: string;
     /** 首页窄缝的直达入口（特殊集合）。 */
     openShortcut?: (shortcut: BravaisHomeShortcut) => void;
 };
@@ -71,6 +72,7 @@ const BravaisSeam: React.FC<BravaisSeamProps> = ({
     onTab,
     openList,
     panel,
+    timelineSelectionKey,
     openShortcut,
 }) => {
     const { t } = useTranslation();
@@ -106,7 +108,8 @@ const BravaisSeam: React.FC<BravaisSeamProps> = ({
                             data-bravais-seam-leaving={hideLeaving || undefined}
                         >
                             <BravaisSeamNavigation.Provider value={navigation}>
-                                <BravaisSeamContent variant={variant} row={row} layer={layer} depth={navigation.depth} actions={{ setLevel, openList, panel, openShortcut, currentLayerKey }} />
+                                <BravaisSeamContent variant={variant} row={row} layer={layer} depth={navigation.depth} timelineSelectionKey={timelineSelectionKey}
+                                    actions={{ setLevel, openList, panel, openShortcut, currentLayerKey }} />
                             </BravaisSeamNavigation.Provider>
                         </motion.div>
                     </div>

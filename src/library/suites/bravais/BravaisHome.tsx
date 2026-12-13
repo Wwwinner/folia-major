@@ -11,6 +11,7 @@ import { setBravaisSearchOpen } from './bravaisHomeUiStore';
 import { useBravaisHomeChrome } from './useBravaisHomeChrome';
 import { BravaisHomeLocal, BravaisHomeNavidrome, BravaisHomeOnline } from './BravaisHomeSources';
 import BravaisHomeExplore from './BravaisHomeExplore';
+import BravaisHomeTimeline from './BravaisHomeTimeline';
 import { BravaisHomeNoSources } from './BravaisHomeNotice';
 import BravaisHomeFolia from './BravaisHomeFolia';
 
@@ -107,6 +108,14 @@ const BravaisHome: React.FC<LibraryHomeSurfaceProps> = (props) => {
                 />
             ) : isOnlineHomeTab(tab) && chrome.noSources ? (
                 <BravaisHomeNoSources chrome={chrome} isInteractive={isInteractive} meta={groups.find(group => group.key === 'online')?.label ?? ''} layerKey={`home:${tab}`} />
+            ) : tab === 'explore' && online.canUseTimeline ? (
+                <BravaisHomeTimeline
+                    chrome={chrome}
+                    online={online}
+                    account={account}
+                    isInteractive={isInteractive}
+                    onOpenGridView={onOpenGridView}
+                />
             ) : tab === 'explore' ? (
                 <BravaisHomeExplore
                     chrome={chrome}

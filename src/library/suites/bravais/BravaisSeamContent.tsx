@@ -15,6 +15,7 @@ import BravaisSeamHome from './BravaisSeamHome';
 import BravaisSeamHomeWide from './BravaisSeamHomeWide';
 import BravaisSeamSearch from './BravaisSeamSearch';
 import BravaisDirectoryPanel from './BravaisDirectoryPanel';
+import BravaisTimelinePanel from './BravaisTimelinePanel';
 import BravaisSeamArtist from './BravaisSeamArtist';
 import BravaisSeamAbout from './BravaisSeamAbout';
 import BravaisSeamCrumbs from './BravaisSeamCrumbs';
@@ -62,6 +63,7 @@ type BravaisSeamContentProps = {
     layer: BravaisLayer | null;
     /** 导航栈深度：面包屑在首页与当前层之间折叠中间层。 */
     depth: number;
+    timelineSelectionKey?: string;
     actions: BravaisSeamActions;
 };
 
@@ -174,7 +176,7 @@ const SpineSeam: React.FC<{ layer: BravaisLayer; actions: BravaisSeamActions }> 
     );
 };
 
-const BravaisSeamContent: React.FC<BravaisSeamContentProps> = ({ variant, row = false, layer, depth, actions }) => {
+const BravaisSeamContent: React.FC<BravaisSeamContentProps> = ({ variant, row = false, layer, depth, actions, timelineSelectionKey }) => {
     if (!layer) return null;
     if (row) {
         switch (variant) {
@@ -195,6 +197,11 @@ const BravaisSeamContent: React.FC<BravaisSeamContentProps> = ({ variant, row = 
             ? <BravaisSeamAlbumPoster key={layer.key} layer={layer} actions={actions} />
             : <BravaisSeamPoster layer={layer} actions={actions} />;
         case 'spine': return <SpineSeam layer={layer} actions={actions} />;
+        case 'timeline':
+            return actions.panel && layer.home?.timelinePanel
+                ? <BravaisTimelinePanel key={layer.key} layer={layer} panel={layer.home.timelinePanel} actions={actions.panel}
+                    selectedKey={timelineSelectionKey} currentLayerKey={actions.currentLayerKey} />
+                : null;
         case 'panel':
             if (!actions.panel) return null;
             return layer.home?.panel

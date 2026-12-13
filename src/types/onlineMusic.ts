@@ -83,6 +83,10 @@ export interface ProviderCapabilities {
     playbackReports?: boolean;
     /** The provider has a recommendation page of its own, read through `explore`. */
     explore?: boolean;
+    /** The provider has a horizontal timeline page of its own, read through `timeline`. */
+    timeline?: boolean;
+    /** The provider's timeline is available without signing in. */
+    publicTimeline?: boolean;
     /**
      * The provider sounds its songs in a player of its own outside this app. `externalPlayback`
      * steers that player; `playback.getAudioSource` is not used.
@@ -1145,6 +1149,68 @@ export interface OnlineExploreProvider {
     songsShownAs?(songs: UnifiedSong[]): Promise<Map<string, UnifiedSong | null>>;
 }
 
+export interface ProviderTimelineOption {
+    id: string;
+    label: string;
+}
+
+export interface ProviderTimelineAction {
+    id: string;
+    label: string;
+    icon?: string;
+    danger?: boolean;
+}
+
+export interface ProviderTimelineOpenTarget {
+    kind: 'album' | 'playlist' | 'artist';
+    id: string;
+    name?: string;
+    coverUrl?: string;
+}
+
+export interface ProviderTimelineItem {
+    id: string;
+    kind: 'album' | 'track' | 'playlist';
+    title: string;
+    subtitle?: string;
+    statusBadge?: string;
+    completed?: boolean;
+    progress?: number;
+    coverUrl?: string;
+    coverVariants?: Readonly<{ landscape?: string; portrait?: string; square?: string }>;
+    openTarget?: ProviderTimelineOpenTarget;
+    actions?: readonly ProviderTimelineAction[];
+    searchText?: string;
+}
+
+export interface ProviderTimelineBucket {
+    id: string;
+    label: string;
+    sublabel?: string;
+    items: readonly ProviderTimelineItem[];
+}
+
+export interface ProviderTimelineSnapshot {
+    loading?: boolean;
+    emptyMessage?: string;
+    modes?: readonly ProviderTimelineOption[];
+    activeModeId?: string;
+    buckets: readonly ProviderTimelineBucket[];
+}
+
+export interface OnlineTimelineProvider {
+    readonly label?: string;
+    readonly icon?: string;
+    readonly publicTimeline?: boolean;
+    getSnapshot(): ProviderTimelineSnapshot;
+    subscribe(listener: () => void): () => void;
+    onActivate?(): void;
+    onDeactivate?(): void;
+    onSelectMode?(modeId: string): void;
+    onOpenItem?(itemId: string): void | Promise<void>;
+    onItemAction?(itemId: string, actionId: string): void | Promise<void>;
+}
+
 export interface OnlineMutationProvider {
     canAddToPlaylist?(playlist: ProviderCollection): boolean;
     /** 这个歌单能不能进编辑模式加删歌（「我喜欢」另走 likeSong）；不实现视为能。给自建却不收写入的歌单（不是普通目录的）用。 */
@@ -1255,6 +1321,7 @@ export interface OnlineMusicProvider {
     catalog?: OnlineCatalogProvider;
     recommendations?: OnlineRecommendationProvider;
     explore?: OnlineExploreProvider;
+    timeline?: OnlineTimelineProvider;
     mutations?: OnlineMutationProvider;
     /** 平台后端的原始接口（OnlineRawRequestProvider）；没有它的平台不能直通。 */
     raw?: OnlineRawRequestProvider;

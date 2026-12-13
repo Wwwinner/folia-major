@@ -2,6 +2,7 @@ import type { LibraryDirectoryVisibilityMode } from '../../core/directory/direct
 import type { BravaisSeamForm, BravaisSeamMenuItem, BravaisSeamNotice } from './bravaisSeamModels';
 import type { LibraryHomeSpecialKind } from '../../core/home/homeSpecialCards';
 import type { LucideIcon } from 'lucide-react';
+import type { BravaisTimelineGroup } from './bravaisTimelineProjection';
 
 // src/library/suites/bravais/bravaisHomeModels.ts
 // B9 首页挂在层描述上的扩展类型（设计稿 §10.5、§5「面板」的目录树）：首页窄缝里的二级切换、工具按钮（搜索、目录、
@@ -14,9 +15,25 @@ export type BravaisHomeSection = {
     key: string;
     label: string;
     active: boolean;
+    /** Optional icon override key (defaults to section.key). */
+    icon?: string;
     /** 这一项此刻不能选（在线组里当前音源没有的那一页）；`title` 说原因。 */
     disabled?: boolean;
     title?: string;
+};
+
+export type BravaisTimelineSelection = {
+    options?: readonly { id: string; label: string }[];
+    activeId?: string;
+    select: (id: string) => void;
+};
+
+/** 时间线面板与墙共享同一组条目。 */
+export type BravaisHomeTimelinePanel = {
+    title: string;
+    groups: readonly BravaisTimelineGroup[];
+    emptyLabel: string;
+    modes: BravaisTimelineSelection;
 };
 
 /**
@@ -234,6 +251,7 @@ export type BravaisHomeBatch = {
 /** 首页层的扩展（BravaisLayer.home）。 */
 export type BravaisHomeLayer = {
     panel?: BravaisDirectoryPanel | null;
+    timelinePanel?: BravaisHomeTimelinePanel;
     batch?: BravaisHomeBatch | null;
     /** 歌单类磁贴右上角的眼睛按钮（directory-toggle-hidden）。 */
     onToggleHidden?: (itemKey: string) => void;

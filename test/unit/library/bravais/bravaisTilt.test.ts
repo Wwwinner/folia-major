@@ -31,6 +31,7 @@ describe('resolveBravaisTiltPage', () => {
         expect(resolveBravaisTiltPage('home-wide')).toBe('home');
         expect(resolveBravaisTiltPage('full')).toBe('collection');
         expect(resolveBravaisTiltPage('spine')).toBe('collection');
+        expect(resolveBravaisTiltPage('timeline')).toBe('collection');
     });
 
     it('keeps panels, forms, the home search and the folded seam upright', () => {
@@ -56,6 +57,7 @@ describe('resolveBravaisTiltDeg', () => {
         expect(resolveBravaisTiltDeg(input({ variant: 'home' }))).toBe(0);
         expect(resolveBravaisTiltDeg(input({ variant: 'full' }))).toBe(-4);
         expect(resolveBravaisTiltDeg(input({ variant: 'spine' }))).toBe(-4);
+        expect(resolveBravaisTiltDeg(input({ variant: 'timeline' }))).toBe(-4);
     });
 
     // 下面每一条只动一个条件，其余都是「会倾斜」的样子（集合页的信息条，表里 −6）。

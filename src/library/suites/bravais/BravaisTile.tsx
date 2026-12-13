@@ -16,7 +16,7 @@ import { resolveTileTransition, type BravaisEntrance, type BravaisFlipStep } fro
 import type { BravaisItem } from './bravaisLayer';
 import { resolveBravaisTileCover } from './bravaisProjection';
 import { bravaisFaceKey, type BravaisTileKind } from './bravaisLook';
-import BravaisFocusCardBody, { type BravaisFocusCardActions } from './BravaisFocusCardBody';
+import BravaisFocusCardBody, { BravaisFocusCardMenu, type BravaisFocusCardActions } from './BravaisFocusCardBody';
 import BravaisTileQuickActions, { BRAVAIS_QUICK_ACTIONS_MIN_WIDTH } from './BravaisTileQuickActions';
 import BravaisTileMarks, { BravaisTileBadge } from './BravaisTileMarks';
 import { useBravaisArtistTone } from './bravaisArtistTone';
@@ -83,6 +83,7 @@ type BravaisTileProps = {
     nowPlayingKey: string | null;
     /** 在聚焦卡所在的块里：位置与尺寸带过渡。 */
     expanded: boolean;
+    timeline?: boolean;
     keyboardFocused: boolean;
     /** 只有展开的那张才需要：「✓ 已在队列」。 */
     queued: boolean;
@@ -140,6 +141,7 @@ function BravaisTile({
     step,
     nowPlayingKey,
     expanded,
+    timeline = false,
     keyboardFocused,
     queued,
     linked = false,
@@ -290,7 +292,7 @@ function BravaisTile({
     const isHeading = face.kind === 'heading';
     const cover = display ? (coverUrl ? `url("${coverUrl}")` : fallbackBackground(display.key)) : undefined;
     const isCurrent = Boolean(display && nowPlayingKey && display.key === nowPlayingKey);
-    const isExpanded = expanded && isTrack;
+    const isExpanded = expanded && (isTrack || (timeline && Boolean(display)));
     const form = display ? resolveBravaisTileForm(display) : 'poster';
     const isStack = form === 'stack';
     const isPortrait = form === 'portrait';
@@ -317,15 +319,18 @@ function BravaisTile({
     const pressKey = `bravais:${slotKey}:${display?.key ?? ''}`;
     const handleClick = (event: MouseEvent<HTMLElement>) => {
         const onButton = event.target instanceof Element && Boolean(event.target.closest('button'));
-        noteWallPress(event, onButton ? '' : pressKey);
+        const playsOnClick = timeline && isTrack && isExpanded;
+        noteWallPress(event, onButton || playsOnClick ? '' : pressKey);
         if (onButton) return;
         if (didDragRef.current) {
             didDragRef.current = false;
             return;
         }
+        // The native dblclick handler plays this episode once for a rapid second click.
+        if (timeline && isTrack && event.detail === 2) return;
         // 点专辑：记下这张封面此刻的样子，真打开了专辑，封面从这里飞到专辑海报上（bravaisCoverFlight）。
-        if (display?.kind === 'album' && event.currentTarget.parentElement) {
-            noteCoverFlightSource(event.currentTarget.parentElement, display.key, slotKey, posterCover, display.coverUrl);
+        if (!timeline && display?.kind === 'album' && event.currentTarget.parentElement) {
+            noteCoverFlightSource(event.currentTarget.parentElement, display.key, slotKey, posterCover, display.albumCoverUrl ?? display.coverUrl);
         }
         handlers.activate(slotKey);
     };
@@ -374,7 +379,7 @@ function BravaisTile({
                 data-bravais-art={art?.mode}
                 role={display && !isHeading ? (isExpanded ? 'group' : 'button') : undefined}
                 aria-label={display ? `${display.title} · ${display.subtitle}${display.trackCountLabel ? ` · ${display.trackCountLabel}` : ''}` : undefined}
-                aria-expanded={isTrack ? isExpanded : undefined}
+                aria-expanded={display && (isTrack || timeline) ? isExpanded : undefined}
                 tabIndex={-1}
                 onMouseDown={isWindow ? preventFocus : undefined}
                 onClick={handleClick}
@@ -418,6 +423,11 @@ function BravaisTile({
                         {/* 实测反馈 1：熄灯层（wall.css；全透明档的窗与聚焦卡等豁免在 bravais.css）。 */}
                         <span className="lattice-poster-lights-out" />
                         {!face.seeThrough && <span className="lattice-poster-tint" />}
+                        {display.progress !== undefined && (
+                            <span className={`bravais-tile-progress${display.completed ? ' is-completed' : ''}`} aria-hidden>
+                                <i style={{ width: `${display.progress * 100}%` }} />
+                            </span>
+                        )}
                         <BravaisTileBadge item={display} current={isCurrent} />
                         {(display.hideable || display.selected || display.removable) && (
                             <BravaisTileMarks
@@ -426,24 +436,26 @@ function BravaisTile({
                                 onRemove={() => handlers.removeItem(slotKey)}
                             />
                         )}
-                        {isExpanded ? (
+                        {isExpanded && isTrack ? (
                             <BravaisFocusCardBody
                                 slotKey={slotKey}
                                 item={display}
                                 queued={queued}
                                 current={isCurrent}
                                 titleWidth={rect.width}
+                                subtitle={timeline ? display.subtitle : undefined}
                                 actions={handlers}
                             />
                         ) : (
                             <>
-                            {rect.width >= BRAVAIS_QUICK_ACTIONS_MIN_WIDTH && !display.removable && (
+                            {isExpanded && <BravaisFocusCardMenu slotKey={slotKey} item={display} actions={handlers} />}
+                            {!isExpanded && !display.removable && rect.width >= BRAVAIS_QUICK_ACTIONS_MIN_WIDTH && (
                                 <BravaisTileQuickActions slotKey={slotKey} item={display} actions={handlers} />
                             )}
-                            <span className="lattice-poster-copy">
+                            <span className={`lattice-poster-copy${isExpanded ? ' bravais-focus-copy' : ''}`}>
                                 <WallTitle
                                     title={display.title}
-                                    expanded={false}
+                                    expanded={isExpanded}
                                     targetPosterWidth={rect.width}
                                     variant={isPortrait ? form : undefined}
                                 />

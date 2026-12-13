@@ -14,7 +14,7 @@ export type BravaisTiltPage = keyof typeof BRAVAIS_TILT_DEG;
 export const resolveBravaisTiltPage = (variant: BravaisSeamContentVariant): BravaisTiltPage | null => {
     if (variant === 'poster') return 'poster';
     if (variant === 'home' || variant === 'home-wide' || variant === 'home-spine') return 'home';
-    if (variant === 'full' || variant === 'spine') return 'collection';
+    if (variant === 'full' || variant === 'spine' || variant === 'timeline') return 'collection';
     return null;
 };
 

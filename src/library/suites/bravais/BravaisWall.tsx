@@ -55,6 +55,7 @@ const BravaisWall: React.FC<BravaisWallProps> = ({
     const left: React.ReactNode[] = [];
     const right: React.ReactNode[] = [];
     const nowPlayingKey = display?.layer.nowPlayingKey ?? null;
+    const timeline = Boolean(display?.layer.home?.timelinePanel);
     // 形状换了，同一个 slot key 可能是另一块矩形：磁贴按块的矩形套重新挂载（落回），不在原地跳；矩形套没变的块原样留着。
     const shape = display?.shape ?? BRAVAIS_BLOCK_SHAPE;
     for (const slot of slots) {
@@ -71,6 +72,7 @@ const BravaisWall: React.FC<BravaisWallProps> = ({
                 step={display?.flips.get(slot.key)}
                 nowPlayingKey={nowPlayingKey}
                 expanded={expanded}
+                timeline={timeline}
                 keyboardFocused={slot.key === focusedSlotKey}
                 queued={expanded && Boolean(item && display?.layer.queuedKeys.has(item.key))}
                 linked={Boolean(item && linkedKey !== null && item.key === linkedKey)}

@@ -1,0 +1,309 @@
+/* 时间线原生倾斜缝面板：原生过滤框、单行标题 + 模式切换、竖版海报舒展卡片、点击封面续播与两端时间胶囊进度条。 */
+
+.bravais-timeline-panel {
+    gap: 12px;
+}
+
+.bravais-timeline-panel .bravais-seam-crumbs > .bravais-seam-icon {
+    width: 30px;
+    height: 30px;
+    flex: none;
+    color: var(--bravais-seam-ink-soft);
+}
+
+/* ---------- 头部：标题与「按剧 / 按集」同排 ---------- */
+
+.bravais-timeline-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    min-width: 0;
+    padding-bottom: 10px;
+    border-bottom: 1px solid color-mix(in srgb, currentColor 8%, transparent);
+}
+
+.bravais-timeline-head .bravais-panel-title {
+    min-width: 0;
+    flex: 1 1 auto;
+}
+
+.bravais-seam-daily-modes.bravais-timeline-mode-switch {
+    flex: none;
+    grid-template-columns: none;
+    grid-auto-columns: minmax(42px, auto);
+    grid-auto-flow: column;
+    border-radius: 9px;
+}
+
+.bravais-seam .bravais-timeline-mode-switch .bravais-seam-daily-mode {
+    min-height: 24px;
+    padding: 0 10px;
+    border-radius: 6px;
+    font-size: 11.5px;
+    white-space: nowrap;
+}
+
+/* ---------- 隐藏滚动条 + 上下边缘渐隐 ---------- */
+
+.bravais-seam-panel > .bravais-panel-list.bravais-timeline-list {
+    margin: 0 -14px;
+    padding: 4px 14px 18px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+    mask-image: linear-gradient(to bottom, transparent, #000 10px, #000 calc(100% - 18px), transparent);
+}
+
+.bravais-timeline-list::-webkit-scrollbar {
+    display: none;
+}
+
+/* ---------- 轻量分组标题（无左侧时间竖线与节点） ---------- */
+
+.bravais-timeline-groups {
+    position: relative;
+}
+
+.bravais-timeline-list .bravais-form-message {
+    margin: 0;
+    padding: 12px 4px;
+}
+
+.bravais-timeline-groups section + section {
+    margin-top: 18px;
+}
+
+.bravais-timeline-groups h3 {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0 0 8px;
+    padding: 2px 2px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: color-mix(in srgb, currentColor 58%, transparent);
+}
+
+.bravais-timeline-group-label {
+    flex: none;
+}
+
+.bravais-timeline-group-sub {
+    flex: none;
+    font-size: 9px;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    opacity: 0.42;
+}
+
+.bravais-timeline-group-rule {
+    flex: 1 1 auto;
+    height: 1px;
+    margin-left: 4px;
+    background: color-mix(in srgb, currentColor 7%, transparent);
+}
+
+.bravais-timeline-groups ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+/* ---------- 单条卡片行：3:4 竖版海报 + 舒展三行文字 ---------- */
+
+.bravais-timeline-row {
+    position: relative;
+    display: grid;
+    grid-template-columns: 56px minmax(0, 1fr);
+    align-items: stretch;
+    gap: 12px;
+    padding: 8px;
+    border-radius: 10px;
+    scroll-margin-block: 16px;
+    transition: background-color 150ms ease;
+}
+
+.bravais-timeline-row:is(:hover, :focus-within, .is-linked) {
+    background: color-mix(in srgb, currentColor 8%, transparent);
+}
+
+.bravais-timeline-row.is-selected {
+    background: color-mix(in srgb, var(--text-accent, currentColor) 13%, transparent);
+}
+
+/* 竖版海报（56×74，约 3:4）：点击直接从断点续播；加 .bravais-seam 压过 bravais.css 的 .bravais-seam button { color: inherit } */
+.bravais-seam .bravais-timeline-thumb-play {
+    position: relative;
+    display: block;
+    width: 56px;
+    height: 74px;
+    padding: 0;
+    border: 0;
+    border-radius: 2px;
+    overflow: hidden;
+    background: none;
+    color: #fff;
+    cursor: pointer;
+    flex: none;
+}
+
+.bravais-timeline-thumb {
+    display: block;
+    width: 100%;
+    height: 100%;
+    background-color: color-mix(in srgb, currentColor 10%, transparent);
+    background-position: center;
+    background-size: cover;
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 10%, transparent);
+    transition: transform 180ms ease;
+}
+
+.bravais-timeline-thumb-scrim {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    background: rgb(0 0 0 / 0.36);
+    opacity: 0;
+    transition: opacity 150ms ease;
+}
+
+.bravais-timeline-thumb-scrim svg {
+    width: 18px;
+    height: 18px;
+    filter: drop-shadow(0 1px 4px rgb(0 0 0 / 0.45));
+    transform: translateX(1px);
+}
+
+.bravais-timeline-row:is(:hover, :focus-within, .is-selected) .bravais-timeline-thumb-scrim,
+.bravais-timeline-thumb-play:is(:hover, :focus-visible) .bravais-timeline-thumb-scrim {
+    opacity: 1;
+}
+
+.bravais-timeline-thumb-play:hover .bravais-timeline-thumb {
+    transform: scale(1.04);
+}
+
+.bravais-timeline-entry {
+    display: flex;
+    width: 100%;
+    min-width: 0;
+    align-items: stretch;
+    padding: 0 2px;
+    border: 0;
+    border-radius: 6px;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    background: none;
+    cursor: pointer;
+}
+
+.bravais-timeline-body {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 7px;
+    width: 100%;
+    min-width: 0;
+    min-height: 74px;
+    padding-block: 3px;
+}
+
+.bravais-timeline-copy {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+}
+
+.bravais-timeline-title {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 13.5px;
+    font-weight: 700;
+    line-height: 1.25;
+}
+
+.bravais-timeline-sub {
+    display: block;
+    margin-top: auto;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--bravais-seam-ink-soft);
+    font-size: 11.5px;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.3;
+}
+
+.bravais-timeline-meter {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+}
+
+.bravais-timeline-clock {
+    flex: none;
+    color: var(--bravais-seam-ink-soft);
+    font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+    font-size: 10px;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+    opacity: 0.78;
+}
+
+.bravais-timeline-clock.is-completed {
+    font-family: inherit;
+    color: color-mix(in srgb, #34d399 78%, currentColor);
+    opacity: 0.9;
+}
+
+.bravais-root.is-daylight .bravais-timeline-clock.is-completed {
+    color: #059669;
+}
+
+.bravais-timeline-progress {
+    flex: 1 1 auto;
+    min-width: 24px;
+    height: 4px;
+    border-radius: 999px;
+    overflow: hidden;
+    background: color-mix(in srgb, currentColor 16%, transparent);
+}
+
+.bravais-timeline-progress > i {
+    display: block;
+    height: 100%;
+    border-radius: 999px;
+    background: color-mix(in srgb, currentColor 90%, transparent);
+}
+
+.bravais-timeline-progress.has-progress > i {
+    min-width: 4px;
+}
+
+.bravais-timeline-progress.is-completed > i {
+    background: color-mix(in srgb, #34d399 76%, currentColor);
+}
+
+.bravais-root.is-daylight .bravais-timeline-progress.is-completed > i {
+    background: color-mix(in srgb, #059669 78%, currentColor);
+}
+
+:root[data-reduce-motion~='lattice'] .bravais-timeline-row,
+:root[data-reduce-motion~='lattice'] .bravais-timeline-thumb,
+:root[data-reduce-motion~='lattice'] .bravais-timeline-thumb-scrim {
+    transition: none;
+}

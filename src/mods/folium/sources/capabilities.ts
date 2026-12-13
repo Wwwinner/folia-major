@@ -21,6 +21,7 @@ export const FOLIUM_SOURCE_CAPABILITY_VERSIONS = Object.freeze({
     catalog: [1],
     recommendations: [1],
     explore: [1],
+    timeline: [1],
     mutations: [1],
     covers: [1],
     raw: [1],
@@ -67,6 +68,10 @@ export const FOLIUM_SOURCE_CAPABILITY_MEMBERS: Readonly<Record<FoliumStandardCap
         'saveRecommendationPreferences',
     ],
     explore: ['getFeed', 'getSectionItems', 'songsShownAs'],
+    timeline: [
+        'label', 'icon', 'publicTimeline', 'getSnapshot', 'subscribe', 'onActivate', 'onDeactivate',
+        'onSelectMode', 'onOpenItem', 'onItemAction',
+    ],
     mutations: [
         'canAddToPlaylist', 'canEditPlaylistTracks', 'likeSong', 'updatePlaylistTracks', 'createPlaylist', 'canSubscribe',
         'subscribePlaylist', 'subscribeAlbum',
@@ -89,6 +94,7 @@ export const FOLIUM_SOURCE_REQUIRED_MEMBERS: Readonly<Record<FoliumStandardCapab
     catalog: [],
     recommendations: [],
     explore: ['getFeed'],
+    timeline: ['getSnapshot', 'subscribe'],
     mutations: [],
     covers: ['hosts', 'sized', 'identity'],
     raw: ['backend', 'reservedParams', 'describeEndpoint', 'request'],

@@ -3,6 +3,25 @@
    层级（海报内）：双色调（第一层，auto）< 底部压暗 < 叠色（3）< 正在播放的描边（4）< 熄灯（5）。叠页边画在海报外侧
    （海报自己的 box-shadow），海报里的叠色层 / 熄灯层盖不到它，所以按同一套规则把叠色与熄灯的颜色混进页边的颜色里。 */
 
+.bravais-tile-progress {
+    position: absolute;
+    inset: auto 0 0;
+    z-index: 2;
+    height: 3px;
+    background: rgb(0 0 0 / 28%);
+    pointer-events: none;
+}
+
+.bravais-tile-progress > i {
+    display: block;
+    height: 100%;
+    background: var(--text-accent, #ad96ff);
+}
+
+.bravais-tile-progress.is-completed > i { background: var(--lattice-poster-ink); }
+.bravais-root.is-daylight .bravais-tile-progress { background: rgb(255 255 255 / 32%); }
+.bravais-root.is-lights-out .bravais-tile:not(:hover) > .is-see-through:not(.is-expanded, .is-focused, .is-linked) > .bravais-tile-progress { opacity: 0.28; }
+
 /* ---------- 集合：叠页边（专辑 / 歌单 / 文件夹 / 每日推荐） ---------- */
 
 /* 2026-10-09（用户实测）取代左侧 18px 的书脊：右下边缘露出两层错开的页边，像一叠唱片 / 书页。

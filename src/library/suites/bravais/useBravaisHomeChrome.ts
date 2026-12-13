@@ -118,6 +118,7 @@ export const useBravaisHomeChrome = ({
         return onlineGroup.tabs.map(page => ({
             key: page.key,
             label: page.label,
+            ...(page.icon ? { icon: page.icon } : {}),
             active: !extraOpen && page.key === tab,
             disabled: Boolean(page.disabledReason),
             title: page.disabledReason || undefined,

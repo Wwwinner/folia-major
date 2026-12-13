@@ -2,7 +2,7 @@
 
 # Folium API 参考
 
-当前契约版本：**Folium 2.2**。
+当前契约版本：**Folium 2.3**。
 
 本文列出模组能用到的全部公开类型，内容直接来自契约文件 [`src/mods/folium/contract.ts`](../../src/mods/folium/contract.ts)
 （client 入口）、[`src/mods/folium/sources/contract.ts`](../../src/mods/folium/sources/contract.ts)（音源）与 [`src/mods/folium/mainContract.ts`](../../src/mods/folium/mainContract.ts)（main 入口），
@@ -20,7 +20,7 @@
 - **共享工具**：[FoliumWordSegment](#foliumwordsegment) · [FoliumWordColorRange](#foliumwordcolorrange) · [FoliumLyricsHelpers](#foliumlyricshelpers) · [FoliumThemeInput](#foliumthemeinput) · [FoliumDualThemeInput](#foliumdualthemeinput) · [FoliumDualTheme](#foliumdualtheme) · [FoliumThemeOverride](#foliumthemeoverride) · [FoliumThemeOverrideChangeOrigin](#foliumthemeoverridechangeorigin) · [FoliumThemeRefusal](#foliumthemerefusal) · [FoliumThemeWriteResult](#foliumthemewriteresult) · [FoliumThemeHelpers](#foliumthemehelpers)
 - **设置 schema**：[FoliumSettingType](#foliumsettingtype) · [FoliumSettingOption](#foliumsettingoption) · [FoliumSetting](#foliumsetting) · [FoliumSettingValues](#foliumsettingvalues) · [FoliumSettingAccess](#foliumsettingaccess)
 - **数据结构**：[FoliumLyricRuby](#foliumlyricruby) · [FoliumLyricSyllable](#foliumlyricsyllable) · [FoliumLyricAlternateText](#foliumlyricalternatetext) · [FoliumWord](#foliumword) · [FoliumBackgroundVocal](#foliumbackgroundvocal) · [FoliumLineTimingClass](#foliumlinetimingclass) · [FoliumLineTransitionMode](#foliumlinetransitionmode) · [FoliumWordRevealMode](#foliumwordrevealmode) · [FoliumLineRenderHints](#foliumlinerenderhints) · [FoliumLine](#foliumline) · [FoliumTheme](#foliumtheme) · [FoliumSong](#foliumsong) · [FoliumPlaybackState](#foliumplaybackstate) · [FoliumLoopMode](#foliumloopmode) · [FoliumQueueItem](#foliumqueueitem) · [FoliumQueueSnapshot](#foliumqueuesnapshot) · [FoliumQueueChange](#foliumqueuechange) · [FoliumQueueReplaceRefusal](#foliumqueuereplacerefusal) · [FoliumQueueReplaced](#foliumqueuereplaced) · [FoliumQueueReplaceRefused](#foliumqueuereplacerefused) · [FoliumQueueReplaceResult](#foliumqueuereplaceresult) · [FoliumPlaybackSnapshot](#foliumplaybacksnapshot) · [FoliumLyricFormat](#foliumlyricformat) · [FoliumLyricsTrack](#foliumlyricstrack) · [FoliumLyricsResult](#foliumlyricsresult) · [FoliumLegacyLyricsResult](#foliumlegacylyricsresult) · [FoliumParsedLyrics](#foliumparsedlyrics)
-- **音源（Folium 2）**：[FoliumText](#foliumtext) · [FoliumTextKey](#foliumtextkey) · [FoliumI18nService](#foliumi18nservice) · [FoliumSourceCapabilityId](#foliumsourcecapabilityid) · [FoliumSourceCapabilities](#foliumsourcecapabilities) · [FoliumSourceMark](#foliumsourcemark) · [FoliumSourceAvailability](#foliumsourceavailability) · [FoliumSourceDef](#foliumsourcedef) · [FoliumSourceItemKind](#foliumsourceitemkind) · [FoliumSourceHandle](#foliumsourcehandle) · [FoliumSourceNotice](#foliumsourcenotice) · [FoliumSourceErrorCode](#foliumsourceerrorcode) · [FoliumSourceErrorDetails](#foliumsourceerrordetails) · [FoliumSourceError](#foliumsourceerror) · [FoliumSourcePageStore](#foliumsourcepagestore) · [FoliumSourcesService](#foliumsourcesservice) · [FoliumSourcePage](#foliumsourcepage) · [FoliumSourceNamedRef](#foliumsourcenamedref) · [FoliumSourceAlbumRef](#foliumsourcealbumref) · [FoliumSourceReplayGain](#foliumsourcereplaygain) · [FoliumSourceSong](#foliumsourcesong) · [FoliumSourceUser](#foliumsourceuser) · [FoliumSourceFmLaunch](#foliumsourcefmlaunch) · [FoliumSourceCollection](#foliumsourcecollection) · [FoliumSourceSearchContext](#foliumsourcesearchcontext) · [FoliumSourceAccess](#foliumsourceaccess) · [FoliumSourceSearch](#foliumsourcesearch) · [FoliumSourceForeignSong](#foliumsourceforeignsong) · [FoliumSourceSongAvailability](#foliumsourcesongavailability) · [FoliumSourceSongs](#foliumsourcesongs) · [FoliumSourceAudioQuality](#foliumsourceaudioquality) · [FoliumSourceAudio](#foliumsourceaudio) · [FoliumSourceAudioPlayback](#foliumsourceaudioplayback) · [FoliumSourceExternalStatus](#foliumsourceexternalstatus) · [FoliumSourceExternalPlayback](#foliumsourceexternalplayback) · [FoliumSourceSurfacePlayback](#foliumsourcesurfaceplayback) · [FoliumSourcePlaybackReport](#foliumsourceplaybackreport) · [FoliumSourceReports](#foliumsourcereports) · [FoliumSourceLyricFormat](#foliumsourcelyricformat) · [FoliumSourceLyricsTrack](#foliumsourcelyricstrack) · [FoliumSourceLyricsResult](#foliumsourcelyricsresult) · [FoliumSourceLyricAlias](#foliumsourcelyricalias) · [FoliumSourceLyrics](#foliumsourcelyrics) · [FoliumSourceLoginCase](#foliumsourcelogincase) · [FoliumSourceLoginFailure](#foliumsourceloginfailure) · [FoliumSourceFailureCase](#foliumsourcefailurecase) · [FoliumSourceFailureDetail](#foliumsourcefailuredetail) · [FoliumSourceLoginState](#foliumsourceloginstate) · [FoliumSourceLoginStep](#foliumsourceloginstep) · [FoliumSourceLoginMethod](#foliumsourceloginmethod) · [FoliumSourceLoginTexts](#foliumsourcelogintexts) · [FoliumSourceLoginForm](#foliumsourceloginform) · [FoliumSourceLocalService](#foliumsourcelocalservice) · [FoliumSourceSetupStep](#foliumsourcesetupstep) · [FoliumSourceSetupView](#foliumsourcesetupview) · [FoliumSourceDiagnosticLine](#foliumsourcediagnosticline) · [FoliumSourceSelfCheck](#foliumsourceselfcheck) · [FoliumSourceKeptAccount](#foliumsourcekeptaccount) · [FoliumSourceAuth](#foliumsourceauth) · [FoliumSourceLibrary](#foliumsourcelibrary) · [FoliumSourceCatalog](#foliumsourcecatalog) · [FoliumSourceFmCatalog](#foliumsourcefmcatalog) · [FoliumSourcePreference](#foliumsourcepreference) · [FoliumSourcePreferences](#foliumsourcepreferences) · [FoliumSourceRecommendations](#foliumsourcerecommendations) · [FoliumSourceExploreItem](#foliumsourceexploreitem) · [FoliumSourceExploreSection](#foliumsourceexploresection) · [FoliumSourceExplorePage](#foliumsourceexplorepage) · [FoliumSourceExplore](#foliumsourceexplore) · [FoliumSourceMutations](#foliumsourcemutations) · [FoliumSourceCovers](#foliumsourcecovers) · [FoliumSourceRawEndpoint](#foliumsourcerawendpoint) · [FoliumSourceRaw](#foliumsourceraw)
+- **音源（Folium 2）**：[FoliumText](#foliumtext) · [FoliumTextKey](#foliumtextkey) · [FoliumI18nService](#foliumi18nservice) · [FoliumSourceCapabilityId](#foliumsourcecapabilityid) · [FoliumSourceCapabilities](#foliumsourcecapabilities) · [FoliumSourceMark](#foliumsourcemark) · [FoliumSourceAvailability](#foliumsourceavailability) · [FoliumSourceDef](#foliumsourcedef) · [FoliumSourceItemKind](#foliumsourceitemkind) · [FoliumSourceHandle](#foliumsourcehandle) · [FoliumSourceNotice](#foliumsourcenotice) · [FoliumSourceErrorCode](#foliumsourceerrorcode) · [FoliumSourceErrorDetails](#foliumsourceerrordetails) · [FoliumSourceError](#foliumsourceerror) · [FoliumSourcePageStore](#foliumsourcepagestore) · [FoliumSourcesService](#foliumsourcesservice) · [FoliumSourcePage](#foliumsourcepage) · [FoliumSourceNamedRef](#foliumsourcenamedref) · [FoliumSourceAlbumRef](#foliumsourcealbumref) · [FoliumSourceReplayGain](#foliumsourcereplaygain) · [FoliumSourceSong](#foliumsourcesong) · [FoliumSourceUser](#foliumsourceuser) · [FoliumSourceFmLaunch](#foliumsourcefmlaunch) · [FoliumSourceCollection](#foliumsourcecollection) · [FoliumSourceSearchContext](#foliumsourcesearchcontext) · [FoliumSourceAccess](#foliumsourceaccess) · [FoliumSourceSearch](#foliumsourcesearch) · [FoliumSourceForeignSong](#foliumsourceforeignsong) · [FoliumSourceSongAvailability](#foliumsourcesongavailability) · [FoliumSourceSongs](#foliumsourcesongs) · [FoliumSourceAudioQuality](#foliumsourceaudioquality) · [FoliumSourceAudio](#foliumsourceaudio) · [FoliumSourceAudioPlayback](#foliumsourceaudioplayback) · [FoliumSourceExternalStatus](#foliumsourceexternalstatus) · [FoliumSourceExternalPlayback](#foliumsourceexternalplayback) · [FoliumSourceSurfacePlayback](#foliumsourcesurfaceplayback) · [FoliumSourcePlaybackReport](#foliumsourceplaybackreport) · [FoliumSourceReports](#foliumsourcereports) · [FoliumSourceLyricFormat](#foliumsourcelyricformat) · [FoliumSourceLyricsTrack](#foliumsourcelyricstrack) · [FoliumSourceLyricsResult](#foliumsourcelyricsresult) · [FoliumSourceLyricAlias](#foliumsourcelyricalias) · [FoliumSourceLyrics](#foliumsourcelyrics) · [FoliumSourceLoginCase](#foliumsourcelogincase) · [FoliumSourceLoginFailure](#foliumsourceloginfailure) · [FoliumSourceFailureCase](#foliumsourcefailurecase) · [FoliumSourceFailureDetail](#foliumsourcefailuredetail) · [FoliumSourceLoginState](#foliumsourceloginstate) · [FoliumSourceLoginStep](#foliumsourceloginstep) · [FoliumSourceLoginMethod](#foliumsourceloginmethod) · [FoliumSourceLoginTexts](#foliumsourcelogintexts) · [FoliumSourceLoginForm](#foliumsourceloginform) · [FoliumSourceLocalService](#foliumsourcelocalservice) · [FoliumSourceSetupStep](#foliumsourcesetupstep) · [FoliumSourceSetupView](#foliumsourcesetupview) · [FoliumSourceDiagnosticLine](#foliumsourcediagnosticline) · [FoliumSourceSelfCheck](#foliumsourceselfcheck) · [FoliumSourceKeptAccount](#foliumsourcekeptaccount) · [FoliumSourceAuth](#foliumsourceauth) · [FoliumSourceLibrary](#foliumsourcelibrary) · [FoliumSourceCatalog](#foliumsourcecatalog) · [FoliumSourceFmCatalog](#foliumsourcefmcatalog) · [FoliumSourcePreference](#foliumsourcepreference) · [FoliumSourcePreferences](#foliumsourcepreferences) · [FoliumSourceRecommendations](#foliumsourcerecommendations) · [FoliumSourceExploreItem](#foliumsourceexploreitem) · [FoliumSourceExploreSection](#foliumsourceexploresection) · [FoliumSourceExplorePage](#foliumsourceexplorepage) · [FoliumSourceExplore](#foliumsourceexplore) · [FoliumSourceTimelineOption](#foliumsourcetimelineoption) · [FoliumSourceTimelineAction](#foliumsourcetimelineaction) · [FoliumSourceTimelineOpenTarget](#foliumsourcetimelineopentarget) · [FoliumSourceTimelineItem](#foliumsourcetimelineitem) · [FoliumSourceTimelineBucket](#foliumsourcetimelinebucket) · [FoliumSourceTimelineSnapshot](#foliumsourcetimelinesnapshot) · [FoliumSourceTimeline](#foliumsourcetimeline) · [FoliumSourceMutations](#foliumsourcemutations) · [FoliumSourceCovers](#foliumsourcecovers) · [FoliumSourceRawEndpoint](#foliumsourcerawendpoint) · [FoliumSourceRaw](#foliumsourceraw)
 - **实验接口**：[FoliumLayoutRect](#foliumlayoutrect) · [FoliumPlayerObstacle](#foliumplayerobstacle) · [FoliumPlayerLayout](#foliumplayerlayout) · [FoliumRemoteActionDef](#foliumremoteactiondef) · [FoliumRemoteActionsContext](#foliumremoteactionscontext) · [FoliumRemoteActionsDef](#foliumremoteactionsdef) · [FoliumRemoteActionsHandle](#foliumremoteactionshandle) · [FoliumProviderSong](#foliumprovidersong) · [FoliumAudioQuality](#foliumaudioquality) · [FoliumOmniProviderDef](#foliumomniproviderdef) · [FoliumJsonValue](#foliumjsonvalue) · [FoliumPlatformBackend](#foliumplatformbackend) · [FoliumPlatformDescription](#foliumplatformdescription) · [FoliumPlatformResponse](#foliumplatformresponse) · [FoliumPlatformErrorCode](#foliumplatformerrorcode) · [FoliumPlatformService](#foliumplatformservice)
 - **main 入口（Node）**：[FoliumMainModule](#foliummainmodule) · [FoliumMainApi](#foliummainapi) · [FoliumManifest](#foliummanifest) · [FoliumMainStorage](#foliummainstorage) · [FoliumModPaths](#foliummodpaths) · [FoliumMainPaths](#foliummainpaths) · [FoliumMainRuntime](#foliummainruntime) · [FoliumMainRpc](#foliummainrpc) · [FoliumMainRender](#foliummainrender) · [FoliumExportSpec](#foliumexportspec) · [FoliumExportResult](#foliumexportresult)
 - **音源类模组的 main 入口**：[FoliumSourceMainApi](#foliumsourcemainapi) · [FoliumSourceHostInfo](#foliumsourcehostinfo) · [FoliumSourceMainPaths](#foliumsourcemainpaths) · [FoliumSourceDiagnostics](#foliumsourcediagnostics) · [FoliumSourceNative](#foliumsourcenative) · [FoliumSourceNet](#foliumsourcenet) · [FoliumSourceNetSession](#foliumsourcenetsession) · [FoliumSourceRequestOptions](#foliumsourcerequestoptions) · [FoliumSourceIncomingMessage](#foliumsourceincomingmessage) · [FoliumSourceClientRequest](#foliumsourceclientrequest) · [FoliumSourceMediaRequest](#foliumsourcemediarequest) · [FoliumSourceLegacyStore](#foliumsourcelegacystore) · [FoliumSourceSeal](#foliumsourceseal) · [FoliumSourceCache](#foliumsourcecache) · [FoliumSourceCacheEntries](#foliumsourcecacheentries) · [FoliumSourceMediaRule](#foliumsourcemediarule) · [FoliumSourceMediaAllowed](#foliumsourcemediaallowed) · [FoliumSourceMediaServeRequest](#foliumsourcemediaserverequest) · [FoliumSourceMedia](#foliumsourcemedia) · [FoliumSourceWindows](#foliumsourcewindows)
@@ -2409,7 +2409,7 @@ Folium 2: a standard capability id with its version, as a source's `capabilities
 know more in later minors; `folium.sources.supports(id, version)` says what this host implements.
 
 ```ts
-type FoliumSourceCapabilityId = | 'search@1' | 'songs@1' | 'playback.audio@1' | 'playback.external@1' | 'playback.surface@1' | 'reports@1' | 'lyrics@1' | 'auth@1' | 'library@1' | 'catalog@1' | 'recommendations@1' | 'explore@1' | 'mutations@1' | 'covers@1' | 'raw@1'
+type FoliumSourceCapabilityId = | 'search@1' | 'songs@1' | 'playback.audio@1' | 'playback.external@1' | 'playback.surface@1' | 'reports@1' | 'lyrics@1' | 'auth@1' | 'library@1' | 'catalog@1' | 'recommendations@1' | 'explore@1' | 'timeline@1' | 'mutations@1' | 'covers@1' | 'raw@1'
 ```
 
 ### FoliumSourceCapabilities
@@ -2434,11 +2434,12 @@ getter whose answer changes with the account or the system: call `handle.changed
 | `catalog@1?` | `FoliumSourceCatalog` | Albums, artists, playlists and their songs. |
 | `recommendations@1?` | `FoliumSourceRecommendations` | What the source recommends to the account. |
 | `explore@1?` | `FoliumSourceExplore` | The source's own recommendation page. |
+| `timeline@1?` | `FoliumSourceTimeline` | The source's own horizontal timeline page (e.g. listening history). |
 | `mutations@1?` | `FoliumSourceMutations` | Changes to the account: likes, playlists, saved albums. |
 | `covers@1?` | `FoliumSourceCovers` | How the source's cover pictures are asked for a size. |
 | `raw@1?` | `FoliumSourceRaw` | The source's own backend endpoints, for `platform.raw`. |
 
-相关：[FoliumSourceSearch](#foliumsourcesearch) · [FoliumSourceSongs](#foliumsourcesongs) · [FoliumSourceAudioPlayback](#foliumsourceaudioplayback) · [FoliumSourceExternalPlayback](#foliumsourceexternalplayback) · [FoliumSourceSurfacePlayback](#foliumsourcesurfaceplayback) · [FoliumSourceReports](#foliumsourcereports) · [FoliumSourceLyrics](#foliumsourcelyrics) · [FoliumSourceAuth](#foliumsourceauth) · [FoliumSourceLibrary](#foliumsourcelibrary) · [FoliumSourceCatalog](#foliumsourcecatalog) · [FoliumSourceRecommendations](#foliumsourcerecommendations) · [FoliumSourceExplore](#foliumsourceexplore) · [FoliumSourceMutations](#foliumsourcemutations) · [FoliumSourceCovers](#foliumsourcecovers) · [FoliumSourceRaw](#foliumsourceraw)
+相关：[FoliumSourceSearch](#foliumsourcesearch) · [FoliumSourceSongs](#foliumsourcesongs) · [FoliumSourceAudioPlayback](#foliumsourceaudioplayback) · [FoliumSourceExternalPlayback](#foliumsourceexternalplayback) · [FoliumSourceSurfacePlayback](#foliumsourcesurfaceplayback) · [FoliumSourceReports](#foliumsourcereports) · [FoliumSourceLyrics](#foliumsourcelyrics) · [FoliumSourceAuth](#foliumsourceauth) · [FoliumSourceLibrary](#foliumsourcelibrary) · [FoliumSourceCatalog](#foliumsourcecatalog) · [FoliumSourceRecommendations](#foliumsourcerecommendations) · [FoliumSourceExplore](#foliumsourceexplore) · [FoliumSourceTimeline](#foliumsourcetimeline) · [FoliumSourceMutations](#foliumsourcemutations) · [FoliumSourceCovers](#foliumsourcecovers) · [FoliumSourceRaw](#foliumsourceraw)
 
 ### FoliumSourceMark
 
@@ -3366,6 +3367,108 @@ Folium 2: `explore@1`, the source's own recommendation page.
 
 相关：[FoliumSourceSong](#foliumsourcesong) · [FoliumSourceExplorePage](#foliumsourceexplorepage) · [FoliumSourceExploreItem](#foliumsourceexploreitem)
 
+### FoliumSourceTimelineOption
+
+Folium 2: a mode option on a source timeline (`timeline@1`).
+
+| 成员 | 类型 | 说明 |
+| --- | --- | --- |
+| `id` | `string` | Stable option id. |
+| `label` | `FoliumText` | Localized label. |
+
+相关：[FoliumText](#foliumtext)
+
+### FoliumSourceTimelineAction
+
+Folium 2: an item-level action on a source timeline (`timeline@1`).
+
+| 成员 | 类型 | 说明 |
+| --- | --- | --- |
+| `id` | `string` | Stable action id. |
+| `label` | `FoliumText` | Localized label. |
+| `icon?` | `string` | Optional icon name. |
+| `danger?` | `boolean` | Marks destructive actions. |
+
+相关：[FoliumText](#foliumtext)
+
+### FoliumSourceTimelineOpenTarget
+
+Folium 2: an online collection opened natively from a timeline tile (`timeline@1`).
+
+| 成员 | 类型 | 说明 |
+| --- | --- | --- |
+| `kind` | `'album' \| 'playlist' \| 'artist'` | Collection kind. |
+| `id` | `string` | Collection id within this source. |
+| `name?` | `string` | Optional display title for the opening transition. |
+| `coverUrl?` | `string` | Optional cover URL for the opening transition. |
+
+### FoliumSourceTimelineItem
+
+Folium 2: one card inside a timeline bucket (`timeline@1`).
+
+| 成员 | 类型 | 说明 |
+| --- | --- | --- |
+| `id` | `string` | Stable item id within the snapshot. |
+| `kind` | `'album' \| 'track' \| 'playlist'` | Display kind of the item. |
+| `title` | `string` | Primary title. |
+| `subtitle?` | `string` | Secondary line (e.g. latest episode title or drama name). |
+| `statusBadge?` | `FoliumText` | Status or progress label (e.g. `00:21 / 32:02` or completed label). |
+| `completed?` | `boolean` | Renders the completed accent on the status label and progress bar. |
+| `progress?` | `number` | 0..1 playback progress ratio. |
+| `coverUrl?` | `string` | Fallback cover URL. |
+| `coverVariants?` | `Readonly<{ landscape?: string; portrait?: string; square?: string }>` | Multi-aspect cover URLs for portrait / square / landscape tiles. |
+| `openTarget?` | `FoliumSourceTimelineOpenTarget` | Native collection target; triggers cover-flight navigation when provided. |
+| `actions?` | `readonly FoliumSourceTimelineAction[]` | Item-level menu actions (e.g. mark completed, reset progress, remove). |
+| `searchText?` | `string` | Extra text matched by in-page filtering. |
+
+相关：[FoliumText](#foliumtext) · [FoliumSourceTimelineOpenTarget](#foliumsourcetimelineopentarget) · [FoliumSourceTimelineAction](#foliumsourcetimelineaction)
+
+### FoliumSourceTimelineBucket
+
+Folium 2: one chronological bucket in a timeline snapshot (`timeline@1`).
+
+| 成员 | 类型 | 说明 |
+| --- | --- | --- |
+| `id` | `string` | Stable bucket id. |
+| `label` | `FoliumText` | Primary label shown on the section header. |
+| `sublabel?` | `FoliumText` | Optional short uppercase secondary label beside the primary label. |
+| `items` | `readonly FoliumSourceTimelineItem[]` | Items inside this bucket, ordered from most recent to earliest. |
+
+相关：[FoliumText](#foliumtext) · [FoliumSourceTimelineItem](#foliumsourcetimelineitem)
+
+### FoliumSourceTimelineSnapshot
+
+Folium 2: a snapshot of the source's timeline page (`timeline@1`).
+
+| 成员 | 类型 | 说明 |
+| --- | --- | --- |
+| `loading?` | `boolean` | Whether the timeline is currently loading. |
+| `emptyMessage?` | `FoliumText` | Message shown when there are no visible items. |
+| `modes?` | `readonly FoliumSourceTimelineOption[]` | View mode toggles shown in the timeline panel (e.g. by drama / by episode). |
+| `activeModeId?` | `string` | Active mode id. |
+| `buckets` | `readonly FoliumSourceTimelineBucket[]` | Time buckets ordered from most recent to earliest. |
+
+相关：[FoliumText](#foliumtext) · [FoliumSourceTimelineOption](#foliumsourcetimelineoption) · [FoliumSourceTimelineBucket](#foliumsourcetimelinebucket)
+
+### FoliumSourceTimeline
+
+Folium 2: `timeline@1`, a source's own timeline page (e.g. listening history).
+
+| 成员 | 类型 | 说明 |
+| --- | --- | --- |
+| `readonly label?` | `FoliumText` | Localized tab label shown in the online home seam. |
+| `readonly icon?` | `string` | Optional icon key shown in the seam (`history` by default). |
+| `readonly publicTimeline?` | `boolean` | Whether the timeline can be opened without signing in. |
+| `getSnapshot()` | `(): FoliumSourceTimelineSnapshot` | Synchronous snapshot of the timeline (reference-stable between updates). |
+| `subscribe()` | `(listener: () => void): () => void` | Subscribes to snapshot updates; returns an unsubscribe function. |
+| `onActivate?()` | `(): void` | Called when the timeline tab becomes active. |
+| `onDeactivate?()` | `(): void` | Called when the timeline tab becomes inactive. |
+| `onSelectMode?()` | `(modeId: string): void` | Selects a view mode (`modes[].id`). |
+| `onOpenItem?()` | `(itemId: string): void \| Promise<void>` | Plays or opens a timeline item directly (e.g. resuming a drama or episode). |
+| `onItemAction?()` | `(itemId: string, actionId: string): void \| Promise<void>` | Runs an item-level action (`item.actions[].id`). |
+
+相关：[FoliumText](#foliumtext) · [FoliumSourceTimelineSnapshot](#foliumsourcetimelinesnapshot)
+
 ### FoliumSourceMutations
 
 Folium 2: `mutations@1`. A song or a list is given as the DTO, or as its id alone.
@@ -4106,7 +4209,7 @@ Folium 2: `api.windows` of a source mod.
 The Folium version this host implements; mods read it at runtime as `folium.host.folium`.
 
 ```ts
-const FOLIUM_VERSION = Object.freeze({ major: 2, minor: 2 })
+const FOLIUM_VERSION = Object.freeze({ major: 2, minor: 3 })
 ```
 
 ### FoliumId

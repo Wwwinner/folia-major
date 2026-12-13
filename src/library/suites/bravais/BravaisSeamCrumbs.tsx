@@ -21,10 +21,12 @@ type BravaisSeamCrumbsProps = {
     layer: BravaisLayer;
     /** 面板开着时面板的名字（「列表」「目录」「搜索」）；当前层随之可点（= onClosePanel）。 */
     panelLabel?: string;
+    /** 首页面板有来源层级时，在「书库」后面显示来源。 */
+    homeSectionLabel?: string;
     onClosePanel?: () => void;
 };
 
-const BravaisSeamCrumbs: React.FC<BravaisSeamCrumbsProps> = ({ layer, panelLabel, onClosePanel }) => {
+const BravaisSeamCrumbs: React.FC<BravaisSeamCrumbsProps> = ({ layer, panelLabel, homeSectionLabel, onClosePanel }) => {
     const { t } = useTranslation();
     const navigation = useContext(BravaisSeamNavigation);
     // 展开只对展开时的那一层有效：换层（缝的内容翻成别的层）自然收回。
@@ -44,16 +46,16 @@ const BravaisSeamCrumbs: React.FC<BravaisSeamCrumbsProps> = ({ layer, panelLabel
         : navigation.origin === 'player' ? t('libraryBravais.crumbPlayer') : t('libraryBravais.homeTitle');
     const crumbs = useMemo(() => {
         const built = buildBravaisCrumbs({
-            rootLabel,
+            rootLabel: isHomeLayer ? layer.seam.title : rootLabel,
             depth: isHomeLayer ? 0 : navigation.depth,
             trail: navigation.trail,
             layerKey: layer.key,
-            currentLabel: isHomeLayer ? layer.seam.title : layer.seam.crumb,
+            currentLabel: isHomeLayer ? homeSectionLabel ?? layer.seam.title : layer.seam.crumb,
             panelLabel,
             expanded,
         });
-        return isHomeLayer ? built.filter(crumb => crumb.kind !== 'root') : built;
-    }, [expanded, isHomeLayer, layer.key, layer.seam.crumb, layer.seam.title, navigation, panelLabel, rootLabel]);
+        return isHomeLayer && homeSectionLabel === undefined ? built.slice(1) : built;
+    }, [expanded, homeSectionLabel, isHomeLayer, layer.key, layer.seam.crumb, layer.seam.title, navigation, panelLabel, rootLabel]);
     const onPopTo = layer.onPopTo;
 
     /** `reveal`：展开出来的那一层的错开延迟（只给中间层）。 */

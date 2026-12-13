@@ -18,6 +18,7 @@ import type {
     FoliumSourceSearch,
     FoliumSourceSongs,
     FoliumSourceSurfacePlayback,
+    FoliumSourceTimeline,
 } from '../../sources/contract';
 import {
     FOLIUM_CUSTOM_CAPABILITY_PATTERN,
@@ -48,6 +49,7 @@ export interface FoliumSourceParts {
     catalog?: FoliumSourceCatalog;
     recommendations?: FoliumSourceRecommendations;
     explore?: FoliumSourceExplore;
+    timeline?: FoliumSourceTimeline;
     mutations?: FoliumSourceMutations;
     covers?: FoliumSourceCovers;
     raw?: FoliumSourceRaw;
@@ -76,6 +78,7 @@ const PART_OF: Partial<Record<FoliumStandardCapability, PartName>> = {
     catalog: 'catalog',
     recommendations: 'recommendations',
     explore: 'explore',
+    timeline: 'timeline',
     mutations: 'mutations',
     covers: 'covers',
     raw: 'raw',
@@ -164,6 +167,8 @@ export const deriveFoliumSourceCapabilities = (parts: FoliumSourceParts): Provid
     userAlbums: has(parts.library, 'getUserAlbums'),
     playbackReports: Boolean(parts.reports),
     explore: Boolean(parts.explore),
+    timeline: Boolean(parts.timeline),
+    publicTimeline: parts.timeline?.publicTimeline === true,
     // `playback.surface` is the external route too, with a picture (plan §4.2).
     externalPlayback: Boolean(parts.external || parts.surface),
     songDetail: Boolean(parts.songs),

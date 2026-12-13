@@ -60,6 +60,24 @@ export const setBravaisWallHoverKey = (key: string | null) => {
     if (useBravaisUiStore.getState().wallHoverKey !== key) useBravaisUiStore.setState({ wallHoverKey: key });
 };
 
+// The timeline panel and wall share a single pending pointer locate.
+let timelineLocateTimer: ReturnType<typeof setTimeout> | undefined;
+
+export const cancelBravaisTimelineLocate = () => {
+    if (timelineLocateTimer === undefined) return false;
+    clearTimeout(timelineLocateTimer);
+    timelineLocateTimer = undefined;
+    return true;
+};
+
+export const scheduleBravaisTimelineLocate = (locate: () => void) => {
+    cancelBravaisTimelineLocate();
+    timelineLocateTimer = setTimeout(() => {
+        timelineLocateTimer = undefined;
+        locate();
+    }, 250);
+};
+
 /** 取走移除的翻牌起点：只认这一层记下的。 */
 export const takeBravaisRemovalOrigin = (layerKey: string): string | null => {
     const origin = useBravaisUiStore.getState().removalOrigin;

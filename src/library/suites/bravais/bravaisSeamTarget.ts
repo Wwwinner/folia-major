@@ -34,6 +34,8 @@ import {
 
 /** 列表面板的开口：min(420, 视口 − 52)。 */
 export const BRAVAIS_PANEL_MAX_WIDTH = 420;
+/** 倾斜时间线条的开口：比 300px 集合信息条略宽以容纳分组行与操作。 */
+export const BRAVAIS_TIMELINE_MAX_WIDTH = 340;
 export const BRAVAIS_PANEL_VIEWPORT_MARGIN = 52;
 /** 极窄的视口里也留一列能读的宽度。 */
 const BRAVAIS_PANEL_MIN_WIDTH = 160;
@@ -43,13 +45,18 @@ export const resolvePanelWidth = (viewportWidth: number) => Math.max(
     Math.min(BRAVAIS_PANEL_MAX_WIDTH, viewportWidth - BRAVAIS_PANEL_VIEWPORT_MARGIN),
 );
 
+export const resolveTimelineWidth = (viewportWidth: number) => Math.max(
+    BRAVAIS_PANEL_MIN_WIDTH,
+    Math.min(BRAVAIS_TIMELINE_MAX_WIDTH, viewportWidth - BRAVAIS_PANEL_VIEWPORT_MARGIN),
+);
+
 /** 歌手页海报的宽度：视口的 46%，夹在 520–680 之间。 */
 export const resolvePosterWidth = (viewportWidth: number) => Math.round(Math.max(
     BRAVAIS_SEAM_POSTER_MIN_WIDTH,
     Math.min(BRAVAIS_SEAM_POSTER_MAX_WIDTH, viewportWidth * BRAVAIS_SEAM_POSTER_VIEWPORT_RATIO),
 ));
 
-export type BravaisSeamContentVariant = BravaisSeamVariant | 'home-wide' | 'panel' | 'form' | 'search' | 'poster';
+export type BravaisSeamContentVariant = BravaisSeamVariant | 'home-wide' | 'panel' | 'timeline' | 'form' | 'search' | 'poster';
 
 /** 这个视口下首页窄缝用不用宽版（书背 + 目录页）。 */
 export const usesWideHomeSeam = (viewportWidth: number) => viewportWidth >= BRAVAIS_SEAM_HOME_WIDE_MIN_VIEWPORT_PX;
@@ -72,6 +79,8 @@ export type BravaisSeamTargetInput = {
     viewportWidth: number;
     formOpen?: boolean;
     panelOpen?: boolean;
+    /** 首页时间线页签：默认以与集合页同角度倾斜的时间线条展开。 */
+    timelineOpen?: boolean;
     /** 缝里的过滤输入位正在输入（bravaisUiStore.filterEditing）：书脊 / 折叠的缝临时展开。 */
     filterOpen?: boolean;
     /** B9：首页的全局搜索框开着。 */
@@ -82,16 +91,16 @@ export type BravaisSeamTargetInput = {
     horizontal?: boolean;
 };
 
-/** 这一刻的生效等级：过滤框、面板、表单都要求完整的缝。 */
-export const resolveEffectiveSeamLevel = ({ level, formOpen, panelOpen, filterOpen }: BravaisSeamTargetInput): BravaisSeamLevel => (
-    formOpen || filterOpen || (panelOpen && level !== 'hidden') ? 'full' : level
+/** 这一刻的生效等级：过滤框、面板、时间线条、表单都要求完整的缝。 */
+export const resolveEffectiveSeamLevel = ({ level, formOpen, panelOpen, timelineOpen, filterOpen }: BravaisSeamTargetInput): BravaisSeamLevel => (
+    formOpen || filterOpen || ((panelOpen || timelineOpen) && level !== 'hidden') ? 'full' : level
 );
 
 /** 开口宽度与内容；方向由 resolveSeamAxis 按内容与「信息条横向」另算。 */
 export const resolveSeamTarget = (input: BravaisSeamTargetInput): { width: number; variant: BravaisSeamContentVariant } => {
     const row = Boolean(input.horizontal);
     // 整条缝翻成表单只在集合层与歌手页（B8）上有；首页的表单在目录树面板底部（B9），不占整条缝。
-    // 面板三层都有：集合 / 歌手是列表面板，首页是目录树（只在有批量的那几行，hasPanel 由 surface 给）。
+    // 面板三层都有：集合 / 歌手是列表面板，首页是目录树，由 surface 给。
     if (input.surface !== 'home' && input.formOpen) return { width: BRAVAIS_SEAM_FULL_WIDTH, variant: 'form' };
     // 面板里只有「折叠」：折叠后面板仍算开着，恢复时回到面板（设计稿 §5）。
     if (input.panelOpen && input.level !== 'hidden') {
@@ -99,6 +108,9 @@ export const resolveSeamTarget = (input: BravaisSeamTargetInput): { width: numbe
     }
     if (input.surface === 'home' && input.searchOpen && input.level !== 'hidden') {
         return { width: row ? BRAVAIS_SEAM_ROW_FULL_HEIGHT : BRAVAIS_SEAM_FULL_WIDTH, variant: 'search' };
+    }
+    if (input.timelineOpen && input.level !== 'hidden') {
+        return { width: resolveTimelineWidth(input.viewportWidth), variant: 'timeline' };
     }
     const level = resolveEffectiveSeamLevel(input);
     // 歌手海报只在用户选的完整等级上：过滤框的临时展开、面板、表单都回到普通的缝（它们排在前面或改写了等级）。
@@ -118,6 +130,7 @@ export const resolveVariantWidth = (variant: BravaisSeamContentVariant, viewport
     if (variant === 'form') return BRAVAIS_SEAM_FULL_WIDTH;
     if (variant === 'home-wide') return BRAVAIS_SEAM_HOME_WIDE_WIDTH;
     if (variant === 'panel') return resolvePanelWidth(viewportWidth);
+    if (variant === 'timeline') return resolveTimelineWidth(viewportWidth);
     if (variant === 'poster') return resolvePosterWidth(viewportWidth);
     return seamVariantWidth(variant, axis ?? 'x');
 };

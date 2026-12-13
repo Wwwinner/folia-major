@@ -104,7 +104,10 @@ const HomePage: React.FC = () => {
         setHandleStyle: state.setHandleStyle,
     })));
     // The capsule has an explore tab only where the platform in use has an explore page.
-    const hasExplore = useOnlineProviderAccountStore(() => omni.getActiveCapabilities().explore === true);
+    const hasExplore = useOnlineProviderAccountStore(() => {
+        const caps = omni.getActiveCapabilities();
+        return caps.explore === true || caps.timeline === true;
+    });
     const isDefaultFalloff = grid.minCardScale === HEX_CARD_MIN_SCALE_DEFAULT && grid.minCardOpacity === HEX_CARD_MIN_OPACITY_DEFAULT;
 
     return (

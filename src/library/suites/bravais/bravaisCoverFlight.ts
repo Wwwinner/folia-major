@@ -203,7 +203,7 @@ export const readCoverShadow = (cover: HTMLElement, quad?: BravaisQuad | null): 
 
 /** 键盘焦点在那一格上时它放大一圈（bravais.css 的 --bravais-pop-x / -y）：飞回去落到放大后的大小。 */
 const withFocusPop = (tile: HTMLElement, quad: BravaisQuad | null): BravaisQuad | null => {
-    if (!quad || !tile.hasAttribute('data-bravais-focused')) return quad;
+    if (!quad || !tile.hasAttribute('data-bravais-focused') || tile.hasAttribute('data-bravais-expanded')) return quad;
     const popX = Number(tile.style.getPropertyValue('--bravais-pop-x')) || 1;
     const popY = Number(tile.style.getPropertyValue('--bravais-pop-y')) || 1;
     return { ...quad, width: quad.width * popX, height: quad.height * popY };
@@ -257,7 +257,7 @@ const tileCoverQuad = (tile: HTMLElement): BravaisQuad | null => {
     const { style, tileW, tileH, faceW, faceH, faceX, faceY } = layout;
     const [w, h] = style.backgroundImage === 'none' ? [faceW, faceH] : drawnCoverSize(style.backgroundSize, faceW, faceH);
     const [px, py] = style.backgroundPosition.split(',')[0].trim().split(/\s+/);
-    const focused = tile.hasAttribute('data-bravais-focused');
+    const focused = tile.hasAttribute('data-bravais-focused') && !tile.hasAttribute('data-bravais-expanded');
     const popX = focused ? Number(tile.style.getPropertyValue('--bravais-pop-x')) || 1 : 1;
     const popY = focused ? Number(tile.style.getPropertyValue('--bravais-pop-y')) || 1 : 1;
     // 面板绕自己的中心放大：封面中心离面板中心的距离一起放大。

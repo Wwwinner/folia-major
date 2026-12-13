@@ -29,6 +29,7 @@ import {
     closeBravaisPanel,
     openBravaisPanel,
     readPanelHistoryMarker,
+    releasePanelOnLayerChange,
     syncPanelWithHistory,
 } from '@/library/suites/bravais/bravaisPanelHistory';
 import { useBravaisUiStore } from '@/library/suites/bravais/bravaisUiStore';
@@ -183,6 +184,23 @@ describe('bravais list panel records under N1', () => {
         expect(historyState().appHistoryIndex).toBe(index);
         expect(panelFor()).toBeNull();
         expect(stackIds()).toEqual(['root', 'skyline', 'polaris']);
+    });
+
+    it('reopening a home panel after a tab switch reuses its history record', async () => {
+        const layerKey = 'home:timeline:example';
+        const index = historyState().appHistoryIndex;
+        run(() => openBravaisPanel(layerKey));
+        run(() => releasePanelOnLayerChange('replace', 'home:local'));
+        expect(panelFor()).toBeNull();
+        expect(readPanelHistoryMarker()).toBe(layerKey);
+
+        run(() => openBravaisPanel(layerKey));
+        expect(panelFor()).toBe(layerKey);
+        expect(historyState().appHistoryIndex).toBe(index + 1);
+        run(() => closeBravaisPanel());
+        await settle();
+        expect(panelFor()).toBeNull();
+        expect(historyState().appHistoryIndex).toBe(index);
     });
 
     it('a breadcrumb jump skips the panel records of the target layer and of the current one', async () => {

@@ -30,6 +30,7 @@ import type {
     OnlineFailureOperation,
     OnlineMusicProvider,
     OnlineSearchProvider,
+    OnlineTimelineProvider,
     PersonalFmRequestOptions,
     ProviderCatalogEntityKind,
     ProviderExternalPlaybackStatus,
@@ -1235,6 +1236,28 @@ export const omni = {
     exploreSongsShownAs(providerId: OmniProviderId): ((songs: UnifiedSong[]) => Promise<Map<string, UnifiedSong | null>>) | null {
         const explore = getOnlineMusicProvider(providerId)?.explore;
         return explore?.songsShownAs ? songs => explore.songsShownAs!(songs) : null;
+    },
+
+    supportsTimeline(providerId: OmniProviderId): boolean {
+        const provider = getOnlineMusicProvider(providerId);
+        return providerSupports(provider, 'timeline') && Boolean(provider?.timeline);
+    },
+
+    /** Returns the provider's horizontal timeline interface (`timeline@1`), or null when absent. */
+    getTimeline(providerId: OmniProviderId): OnlineTimelineProvider | null {
+        const provider = getOnlineMusicProvider(providerId);
+        return providerSupports(provider, 'timeline') ? (provider?.timeline ?? null) : null;
+    },
+
+    /** Returns the provider's optional timeline tab label & icon metadata. */
+    getTimelineMeta(providerId: OmniProviderId): { label?: string; icon?: string; publicTimeline: boolean } | null {
+        const timeline = this.getTimeline(providerId);
+        if (!timeline) return null;
+        return {
+            ...(timeline.label ? { label: timeline.label } : {}),
+            ...(timeline.icon ? { icon: timeline.icon } : {}),
+            publicTimeline: timeline.publicTimeline === true,
+        };
     },
 
     async getSongDetail(providerId: OmniProviderId, id: MediaId): Promise<UnifiedSong | null> {

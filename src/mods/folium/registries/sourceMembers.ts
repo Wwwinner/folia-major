@@ -14,6 +14,7 @@ import type {
     OnlineRecommendationProvider,
     OnlineSearchProvider,
     OnlineSongMetadataProvider,
+    OnlineTimelineProvider,
     ProviderCapabilities,
 } from '@/types/onlineMusic';
 
@@ -65,6 +66,7 @@ export const FOLIUM_SOURCE_MEMBER_DESTINATIONS = Object.freeze({
         catalog: 'derived from catalog@1',
         recommendations: 'derived from recommendations@1',
         explore: 'derived from explore@1',
+        timeline: 'derived from timeline@1',
         mutations: 'derived from mutations@1',
         raw: 'derived from raw@1',
     } satisfies Destinations<OnlineMusicProvider>,
@@ -199,6 +201,18 @@ export const FOLIUM_SOURCE_MEMBER_DESTINATIONS = Object.freeze({
         getSectionItems: 'explore@1.getSectionItems',
         songsShownAs: 'explore@1.songsShownAs',
     } satisfies Destinations<OnlineExploreProvider>,
+    OnlineTimelineProvider: {
+        label: 'timeline@1.label',
+        icon: 'timeline@1.icon',
+        publicTimeline: 'timeline@1.publicTimeline',
+        getSnapshot: 'timeline@1.getSnapshot',
+        subscribe: 'timeline@1.subscribe',
+        onActivate: 'timeline@1.onActivate',
+        onDeactivate: 'timeline@1.onDeactivate',
+        onSelectMode: 'timeline@1.onSelectMode',
+        onOpenItem: 'timeline@1.onOpenItem',
+        onItemAction: 'timeline@1.onItemAction',
+    } satisfies Destinations<OnlineTimelineProvider>,
     OnlineMutationProvider: {
         canAddToPlaylist: 'mutations@1.canAddToPlaylist',
         canEditPlaylistTracks: 'mutations@1.canEditPlaylistTracks',
@@ -241,6 +255,8 @@ export const FOLIUM_SOURCE_MEMBER_DESTINATIONS = Object.freeze({
         userAlbums: 'derived: library@1.getUserAlbums',
         playbackReports: 'derived: reports@1 is there',
         explore: 'derived: explore@1 is there',
+        timeline: 'derived: timeline@1 is there',
+        publicTimeline: 'timeline@1.publicTimeline',
         externalPlayback: 'derived: playback.external@1 or playback.surface@1 is there',
         songDetail: 'derived: songs@1 is there',
     } satisfies Destinations<ProviderCapabilities>,

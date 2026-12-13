@@ -1,4 +1,4 @@
-import type { OmniProviderCapabilities } from '../../../../types/onlineMusic';
+import type { OmniProviderCapabilities, OnlineTimelineProvider } from '../../../../types/onlineMusic';
 import { omni } from '../../../../services/onlineMusic/omni';
 
 // src/library/core/home/online/onlineHomeProvider.service.ts
@@ -30,3 +30,21 @@ export const readOnlineProviderCapabilities = (providerId: string): OmniProvider
 };
 
 export const readOnlineProviderLabel = (providerId: string): string => omni.getProviderLabel(providerId);
+
+export const readOnlineProviderTimelineMeta = (
+    providerId: string,
+): { label?: string; icon?: string; publicTimeline: boolean } | null => {
+    try {
+        return omni.getTimelineMeta(providerId);
+    } catch {
+        return null;
+    }
+};
+
+export const readOnlineProviderTimeline = (providerId: string): OnlineTimelineProvider | null => {
+    try {
+        return omni.getTimeline(providerId);
+    } catch {
+        return null;
+    }
+};

@@ -9,6 +9,7 @@ import { buildLyrics } from './lyrics';
 import { buildAuth } from './auth';
 import { buildLibrary, buildMutations } from './library';
 import { buildCatalog, buildExplore } from './catalog';
+import { buildTimeline } from './timeline';
 import { buildRecommendations } from './recommendations';
 
 // src/mods/folium/registries/sourceAdapter/provider.ts
@@ -125,6 +126,7 @@ export const buildFoliumSourceProvider = (
         ...(parts.catalog ? { catalog: buildCatalog(kit, parts.catalog) } : {}),
         ...(parts.recommendations ? { recommendations: buildRecommendations(kit, parts.recommendations) } : {}),
         ...(parts.explore ? { explore: buildExplore(kit, parts.explore) } : {}),
+        ...(parts.timeline ? { timeline: buildTimeline(kit, parts.timeline) } : {}),
         ...(parts.mutations ? { mutations: buildMutations(kit, parts.mutations) } : {}),
         ...(parts.raw ? { raw: buildRaw(kit, parts.raw) } : {}),
     };

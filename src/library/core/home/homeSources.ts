@@ -36,9 +36,11 @@ export const homeGroupOfTab = (tab: LibraryHomeTabKey): LibraryHomeGroupKey => (
     tab === 'folia' ? 'folia' : tab === 'local' ? 'local' : tab === 'navidrome' ? 'navidrome' : 'online'
 );
 
-/** 翻译一条首页文案；翻译为空时用 fallback。 */
+/** 翻译一条首页文案；literal 直接返回，翻译为空时用 fallback。 */
 export const translateHomeMessage = (t: TFunction, message: LibraryHomeMessage): string => (
-    (message.values ? t(message.key, message.values) : t(message.key)) || message.fallback || ''
+    message.literal !== undefined
+        ? message.literal
+        : (message.values ? t(message.key, message.values) : t(message.key)) || message.fallback || ''
 );
 
 /**
@@ -52,6 +54,7 @@ export const resolveHomeOnlineSource = ({
     capabilities,
     fallbackLabel,
     platformAvailable,
+    timelineMeta,
 }: {
     providerId: string;
     provider?: ProviderAccountSummary;
@@ -59,8 +62,11 @@ export const resolveHomeOnlineSource = ({
     /** provider 摘要里没有名字时的标签（omni.getProviderLabel）。 */
     fallbackLabel: string;
     platformAvailable: boolean;
+    timelineMeta?: { label?: string; icon?: string; publicTimeline?: boolean } | null;
 }): LibraryHomeOnlineSource => {
     const user = provider?.user || null;
+    const canUseTimeline = Boolean(capabilities.timeline);
+    const canUsePublicTimeline = canUseTimeline && (Boolean(capabilities.publicTimeline) || timelineMeta?.publicTimeline === true);
     return {
         providerId,
         providerLabel: provider?.shortName || provider?.displayName || fallbackLabel,
@@ -73,19 +79,23 @@ export const resolveHomeOnlineSource = ({
         canUseAlbums: capabilities.userLibrary && Boolean(capabilities.userAlbums),
         canUseRadio: capabilities.recommendations,
         canUseExplore: Boolean(capabilities.explore),
+        canUseTimeline,
+        canUsePublicTimeline,
+        ...(timelineMeta?.label ? { timelineLabel: timelineMeta.label } : {}),
+        ...(timelineMeta?.icon ? { timelineIcon: timelineMeta.icon } : {}),
         hasPersonalFmModes: Boolean(capabilities.personalFmModes),
     };
 };
 
 /** 某个在线页签为什么不可用（可用时为 undefined）。 */
 export const resolveOnlineTabUnavailableReason = (
-    source: Pick<LibraryHomeOnlineSource, 'providerLabel' | 'canUsePlaylists' | 'canUseAlbums' | 'canUseRadio' | 'canUseExplore'>,
+    source: Pick<LibraryHomeOnlineSource, 'providerLabel' | 'canUsePlaylists' | 'canUseAlbums' | 'canUseRadio' | 'canUseExplore' | 'canUseTimeline'>,
     tab: LibraryHomeOnlineTab,
 ): LibraryHomeMessage | undefined => {
     const values = { provider: source.providerLabel };
     if (tab === 'playlist') return source.canUsePlaylists ? undefined : { key: 'status.providerLibraryUnavailable', values };
     if (tab === 'albums') return source.canUseAlbums ? undefined : { key: 'status.providerUserAlbumsUnavailable', values };
-    if (tab === 'explore') return source.canUseExplore ? undefined : { key: 'status.providerRecommendationsUnavailable', values };
+    if (tab === 'explore') return (source.canUseExplore || source.canUseTimeline) ? undefined : { key: 'status.providerRecommendationsUnavailable', values };
     return source.canUseRadio ? undefined : { key: 'status.providerRecommendationsUnavailable', values };
 };
 
@@ -94,12 +104,19 @@ export const canBrowsePublicRadio = (source: LibraryHomeOnlineSource): boolean =
     source.accountView === 'accountless' && source.canUseRadio && source.provider?.availability.configured === true
 );
 
+/** 无需账户的音源若声明了免登录时间线（如本地收听记录），无需配置远程凭据即可浏览。 */
+export const canBrowsePublicTimeline = (source: LibraryHomeOnlineSource): boolean => (
+    source.accountView === 'accountless' && Boolean(source.canUsePublicTimeline)
+);
+
 export const resolveOnlineHomeTab = (
-    tab: LibraryHomeTabKey, source: LibraryHomeOnlineSource, showRadio: boolean,
+    tab: LibraryHomeTabKey, source: LibraryHomeOnlineSource, showRadio: boolean, showExplore = true,
 ): LibraryHomeTabKey => {
     if (!isOnlineHomeTab(tab)) return tab;
+    if (tab === 'explore' && showExplore && canBrowsePublicTimeline(source)) return 'explore';
     if (showRadio && canBrowsePublicRadio(source) && resolveOnlineTabUnavailableReason(source, tab)) return 'radio';
-    return tab === 'explore' && !source.canUseExplore ? 'playlist' : tab;
+    if (tab !== 'explore' && showExplore && canBrowsePublicTimeline(source) && resolveOnlineTabUnavailableReason(source, tab)) return 'explore';
+    return tab === 'explore' && (!showExplore || (!source.canUseExplore && !source.canUseTimeline)) ? 'playlist' : tab;
 };
 
 /** 本地曲库为什么不可用（可用时为 undefined）。 */
@@ -132,17 +149,35 @@ export const resolveHomeTabs = ({
 }: {
     visibility: LibraryHomeTabVisibility;
     navidromeEnabled: boolean;
-    online: Pick<LibraryHomeOnlineSource, 'providerLabel' | 'canUsePlaylists' | 'canUseAlbums' | 'canUseRadio' | 'canUseExplore'>;
+    online: Pick<
+        LibraryHomeOnlineSource,
+        'providerLabel' | 'canUsePlaylists' | 'canUseAlbums' | 'canUseRadio' | 'canUseExplore' | 'canUseTimeline' | 'timelineLabel' | 'timelineIcon'
+    > & Partial<Pick<LibraryHomeOnlineSource, 'accountView'>>;
     localAvailability: LibraryHomeLocalAvailability;
-}): LibraryHomeTab[] => [
-    ...(visibility.folia ? [{ key: 'folia' as const, label: { key: 'home.foliaTab', fallback: 'Folia' } }] : []),
-    ...(visibility.playlist ? [{ key: 'playlist' as const, label: { key: 'home.playlists' }, disabledReason: resolveOnlineTabUnavailableReason(online, 'playlist') }] : []),
-    ...(visibility.radio ? [{ key: 'radio' as const, label: { key: 'home.radioTab' }, disabledReason: resolveOnlineTabUnavailableReason(online, 'radio') }] : []),
-    ...(visibility.explore && online.canUseExplore ? [{ key: 'explore' as const, label: { key: 'home.explore' } }] : []),
-    ...(visibility.albums ? [{ key: 'albums' as const, label: { key: 'home.albums' }, disabledReason: resolveOnlineTabUnavailableReason(online, 'albums') }] : []),
-    ...(visibility.local ? [{ key: 'local' as const, label: { key: 'localMusic.folder' }, disabledReason: resolveLocalUnavailableReason(localAvailability) }] : []),
-    ...(navidromeEnabled ? [{ key: 'navidrome' as const, label: { key: 'navidrome.title', fallback: 'Navidrome' } }] : []),
-];
+}): LibraryHomeTab[] => {
+    // Accountless sources without user library hide unavailable playlist/album tabs instead of showing disabled stubs.
+    const accountless = online.accountView === 'accountless';
+    const showPlaylist = visibility.playlist && (!accountless || online.canUsePlaylists);
+    const showAlbums = visibility.albums && (!accountless || online.canUseAlbums);
+    const hasTimeline = Boolean(online.canUseTimeline);
+    const showExploreSlot = visibility.explore && (online.canUseExplore || hasTimeline);
+    const exploreLabel: LibraryHomeMessage = hasTimeline
+        ? (online.timelineLabel ? { key: 'home.timeline', literal: online.timelineLabel } : { key: 'home.timeline', fallback: 'Timeline' })
+        : { key: 'home.explore' };
+    return [
+        ...(visibility.folia ? [{ key: 'folia' as const, label: { key: 'home.foliaTab', fallback: 'Folia' } }] : []),
+        ...(showPlaylist ? [{ key: 'playlist' as const, label: { key: 'home.playlists' }, disabledReason: resolveOnlineTabUnavailableReason(online, 'playlist') }] : []),
+        ...(visibility.radio ? [{ key: 'radio' as const, label: { key: 'home.radioTab' }, disabledReason: resolveOnlineTabUnavailableReason(online, 'radio') }] : []),
+        ...(showExploreSlot ? [{
+            key: 'explore' as const,
+            label: exploreLabel,
+            ...(hasTimeline ? { icon: online.timelineIcon || 'history' } : {}),
+        }] : []),
+        ...(showAlbums ? [{ key: 'albums' as const, label: { key: 'home.albums' }, disabledReason: resolveOnlineTabUnavailableReason(online, 'albums') }] : []),
+        ...(visibility.local ? [{ key: 'local' as const, label: { key: 'localMusic.folder' }, disabledReason: resolveLocalUnavailableReason(localAvailability) }] : []),
+        ...(navidromeEnabled ? [{ key: 'navidrome' as const, label: { key: 'navidrome.title', fallback: 'Navidrome' } }] : []),
+    ];
+};
 
 /**
  * 在列表里按 delta 找下一个可用项（绕回）；全都不可用时返回 -1。两套首页的 Tab / F6 循环共用。
@@ -161,6 +196,7 @@ export const cycleIndex = <T,>(items: readonly T[], current: number, delta: 1 | 
 export const translateHomeTabs = (tabs: readonly LibraryHomeTab[], t: TFunction): LibraryHomeTabView[] => tabs.map(tab => ({
     key: tab.key,
     label: translateHomeMessage(t, tab.label),
+    ...(tab.icon ? { icon: tab.icon } : {}),
     ...(tab.disabledReason ? { disabledReason: translateHomeMessage(t, tab.disabledReason) } : {}),
 }));
 

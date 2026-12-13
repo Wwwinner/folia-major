@@ -38,6 +38,7 @@ const CAPABILITY_INTERFACES: Record<string, string> = {
     catalog: 'FoliumSourceCatalog',
     recommendations: 'FoliumSourceRecommendations',
     explore: 'FoliumSourceExplore',
+    timeline: 'FoliumSourceTimeline',
     mutations: 'FoliumSourceMutations',
     covers: 'FoliumSourceCovers',
     raw: 'FoliumSourceRaw',
@@ -61,6 +62,9 @@ const VALUES: Record<string, unknown> = {
     backend: { name: 'x', version: '1' },
     reservedParams: [],
     credentialFields: [],
+    label: 'Timeline',
+    icon: 'history',
+    publicTimeline: true,
 };
 
 /* A source that implements every member of every capability this host implements. */
@@ -228,7 +232,7 @@ describe('every member of the internal contract has a place for a Folium 2.0 sou
         const slots = Object.entries(FOLIUM_SOURCE_MEMBER_DESTINATIONS.OnlineMusicProvider)
             .filter(([slot, destination]) => slot !== 'capabilities' && (destination.startsWith('derived from') || destination === 'dto'))
             .map(([slot]) => slot);
-        expect(slots.length).toBe(13);
+        expect(slots.length).toBe(14);
     });
 
     it('each place is in the public contract', () => {
@@ -287,6 +291,7 @@ describe('every member of the internal contract has a place for a Folium 2.0 sou
             OnlineCatalogProvider: provider.catalog,
             OnlineRecommendationProvider: provider.recommendations,
             OnlineExploreProvider: provider.explore,
+            OnlineTimelineProvider: provider.timeline,
             OnlineMutationProvider: provider.mutations,
             OnlineRawRequestProvider: provider.raw,
             ProviderCapabilities: provider.capabilities,

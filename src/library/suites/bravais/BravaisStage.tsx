@@ -41,7 +41,7 @@ import { findDisplayItemSlot } from './bravaisItemSlots';
 import { closeBravaisPanel, openBravaisPanel, syncPanelWithHistory } from './bravaisPanelHistory';
 import { resolveSeamAxis, resolveSeamTarget, type BravaisSeamTargetInput } from './bravaisSeamTarget';
 import { seamPointOf } from './bravaisAnchor';
-import { setBravaisFilterEditing, useBravaisUiStore } from './bravaisUiStore';
+import { cancelBravaisTimelineLocate, setBravaisFilterEditing, useBravaisUiStore } from './bravaisUiStore';
 import type { BravaisPanelActions } from './BravaisListPanel';
 import { useBravaisWallLook } from './useBravaisWallLook';
 import { opensBackdropFor } from './bravaisLook';
@@ -164,7 +164,8 @@ const BravaisStage: React.FC<LibrarySuiteStageProps> = ({
     const home = useBravaisStageStore(state => state.home);
     const top = useBravaisStageStore(state => state.top);
     const previousLayerRef = useRef<BravaisLayer | null>(null);
-    const { layer, owned } = resolveCurrentLayer({ depth: navigation.depth, home, top, previous: previousLayerRef.current });
+    const prevLayer = previousLayerRef.current;
+    const { layer, owned } = resolveCurrentLayer({ depth: navigation.depth, home, top, previous: prevLayer });
     previousLayerRef.current = layer;
 
     // B7：缝此刻的开口——等级之上还有表单态、列表面板与过滤输入位的临时展开（bravaisSeamTarget；正在输入过滤词时
@@ -190,6 +191,7 @@ const BravaisStage: React.FC<LibrarySuiteStageProps> = ({
             viewportWidth: frameRef.current.view?.width ?? window.innerWidth,
             formOpen: Boolean(target.seam.collection?.form),
             panelOpen: current.panelFor === target.key && Boolean(target.entries?.hasPanel),
+            timelineOpen: Boolean(target.home?.timelinePanel),
             filterOpen: current.filterOpen,
             searchOpen: current.searchOpen,
             // 海报（歌手页、歌手的「全部歌曲」、专辑页）只画在无限拼贴上：过滤生效（有限拼贴）时 rank 围着锚点两边排，海报会挡住一半。
@@ -305,7 +307,7 @@ const BravaisStage: React.FC<LibrarySuiteStageProps> = ({
         const slot = bravaisSlotFromKey(slotKey, current?.shape);
         current?.layer.onFocusEntry?.(slot ? resolveSlotItem(current, slot)?.key ?? null : null);
     }, []);
-    const focus = useBravaisFocus({ frameRef, tweenTo: camera.tweenTo, getBottomInset, onFocusEntry, getShape });
+    const focus = useBravaisFocus({ frameRef, tweenTo: camera.tweenTo, getBottomInset, onFocusEntry, getShape, setAnchor: seam.setAnchor });
 
     const { display, displayRef, isSettling, refreshFiniteRange } = useBravaisDisplay(layer, {
         frameRef,
@@ -412,15 +414,28 @@ const BravaisStage: React.FC<LibrarySuiteStageProps> = ({
         if (isTrack) focus.expand(slot, { centered: true });
         else focus.reveal(focus.drawnRect(slot), { centered: true });
     }, [displayRef, focus.drawnRect, focus.expand, focus.focusSlot, focus.reveal]);
+    const { openTimelineRow, dismissFocusCard } = interactions;
     const panelActions = useMemo<BravaisPanelActions>(() => ({
         close: closeBravaisPanel,
         fold: () => useBravaisSeamStore.getState().setLevel('hidden'),
         locate: itemKey => {
-            const slot = findDisplayItemSlot(displayRef.current, itemKey, seamPointOf(frameRef.current));
-            if (slot) showSlot(slot);
+            const current = displayRef.current;
+            const slot = findDisplayItemSlot(current, itemKey, seamPointOf(frameRef.current));
+            if (!slot) return;
+            if (current?.layer.home?.timelinePanel) {
+                focus.focusSlot(slot);
+                focus.expand(slot, { centered: true, keepSeam: true });
+                return;
+            }
+            showSlot(slot);
         },
         play: itemKey => displayRef.current?.layer.onPlayItem?.(itemKey),
-    }), [displayRef, frameRef, showSlot]);
+        open: openTimelineRow,
+    }), [displayRef, focus.expand, focus.focusSlot, frameRef, openTimelineRow, showSlot]);
+    const timelineSlot = display?.layer.home?.timelinePanel && display.layer.key === seam.rendered.layer?.key
+        ? bravaisSlotFromKey(focus.expandedSlotKey, display.shape)
+        : null;
+    const timelineSelectionKey = timelineSlot ? resolveSlotItem(display, timelineSlot)?.key : undefined;
     // 浏览器后退 / 前进：面板开合跟着 history 记录上的标记走。回到首页（导航栈空了）时面板一定收起。
     useEffect(() => {
         window.addEventListener('popstate', syncPanelWithHistory);
@@ -433,8 +448,11 @@ const BravaisStage: React.FC<LibrarySuiteStageProps> = ({
             useBravaisUiStore.setState({ panelFor: null });
         }
     }, [navigation.depth]);
-    // 过滤输入：换了层（push、返回、换页签）或 stage 卸载时结束（过滤词留在各层的会话里）。
     const layerKey = layer?.key ?? null;
+    useLayoutEffect(() => () => {
+        cancelBravaisTimelineLocate();
+    }, [active, layerKey]);
+    // 过滤输入：换了层（push、返回、换页签）或 stage 卸载时结束（过滤词留在各层的会话里）。
     useEffect(() => {
         setBravaisFilterEditing(false);
     }, [layerKey]);
@@ -529,8 +547,8 @@ const BravaisStage: React.FC<LibrarySuiteStageProps> = ({
     // 点墙面空白处（不是磁贴）收起聚焦卡；拖动后的残余点击已被 onClickCapture 吞掉。
     const onFieldClick = useCallback((event: MouseEvent<HTMLDivElement>) => {
         if (event.target instanceof Element && event.target.closest('.bravais-tile')) return;
-        focus.collapse();
-    }, [focus.collapse]);
+        dismissFocusCard();
+    }, [dismissFocusCard]);
 
     // 信息条的预设（§5「缝的材质」）：主题纸色以外的预设把材质写成根节点上的自定义属性；透明的缝不写（预设不生效）。
     const seamStyleVars = useMemo(() => (seamLook.seamStyle ? libraryWallSeamStyleVars(seamLook.seamStyle) : null), [seamLook.seamStyle]);
@@ -639,7 +657,7 @@ const BravaisStage: React.FC<LibrarySuiteStageProps> = ({
                     reflow={focus.reflow}
                     expandedSlotKey={focus.expandedSlotKey}
                     focusedSlotKey={focus.focusedSlotKey}
-                    linkedKey={panelFor !== null && panelFor === display?.layer.key ? linkedKey : null}
+                    linkedKey={(panelFor !== null && panelFor === display?.layer.key) || Boolean(display?.layer.home?.timelinePanel) ? linkedKey : null}
                     pixelScale={(view?.scale ?? 1) * devicePixelRatio}
                     reducedMotion={reducedTransitions}
                     didDragRef={camera.pointer.didDragRef}
@@ -668,6 +686,7 @@ const BravaisStage: React.FC<LibrarySuiteStageProps> = ({
                 onTab={onSeamTab}
                 openList={openList}
                 panel={panelActions}
+                timelineSelectionKey={timelineSelectionKey}
                 openShortcut={interactions.openShortcut}
             />
             <BravaisStageChrome

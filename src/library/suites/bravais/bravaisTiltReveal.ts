@@ -1,5 +1,8 @@
-import type { RevealRect } from '../../../components/wall/revealRect';
+import { resolveRevealCenter, type RevealRect } from '../../../components/wall/revealRect';
+import { getSeamBoundaryX } from '../../../components/wall/seamPlan';
 import { getViewLineX, type WallViewCenter } from '../../../components/wall/wallView';
+import type { WallSlot } from '../../../components/wall/wallSlots';
+import { BRAVAIS_METRICS } from './bravaisConstants';
 import { computeBravaisFrame, rotateAround, seamEdgeFor, seamPlanEdge, type BravaisFrameInput } from './bravaisFrame';
 
 // src/library/suites/bravais/bravaisTiltReveal.ts
@@ -24,6 +27,16 @@ type Box = { left: number; right: number; top: number; bottom: number };
 
 const ITERATIONS = 8;
 const TOLERANCE_PX = 0.5;
+
+const openCameraRange = (frame: BravaisFrameInput, anchorX: number, seamWidth: number) => {
+    const { view } = frame;
+    const lineX = getViewLineX(view);
+    const need = seamWidth / 2 + seamPlanEdge({ view, openWidth: seamWidth, tiltDeg: frame.poster ? 0 : frame.tiltDeg ?? 0, edge: seamEdgeFor(Boolean(frame.poster)) });
+    return {
+        low: anchorX - (view.width - need - lineX) / view.scale,
+        high: anchorX + (lineX - need) / view.scale,
+    };
+};
 
 /** 世界矩形按此刻的帧画到屏幕上（含两半墙的让位与倾斜）后的外接框。 */
 export const tiltedScreenBox = (rect: RevealRect, frame: BravaisFrameInput): Box => {
@@ -82,13 +95,56 @@ export const resolveTiltedRevealCenter = (input: TiltedRevealInput): WallViewCen
     if (frame.anchorX === null) return free;
     // 缝整条张开的相机范围（海报贴着视口边不收窄，边距 0；其余的缝留 SEAM_EDGE_MARGIN，倾斜着再多留一段，转过去的
     // 上端 / 下端不横着出屏，与排开口时一样）：能在这里看全磁贴就停在这里。
-    const view = frame.view;
-    const lineX = getViewLineX(view);
-    const need = seamWidth / 2 + seamPlanEdge({ view, openWidth: seamWidth, tiltDeg: frame.poster ? 0 : frame.tiltDeg ?? 0, edge: seamEdgeFor(Boolean(frame.poster)) });
-    const openLow = frame.anchorX - (view.width - need - lineX) / view.scale;
-    const openHigh = frame.anchorX + (lineX - need) / view.scale;
-    const openX = Math.min(openHigh, Math.max(openLow, free.x));
-    if (Math.abs(openX - free.x) < TOLERANCE_PX / view.scale) return free;
+    const range = openCameraRange(frame, frame.anchorX, seamWidth);
+    const openX = Math.min(range.high, Math.max(range.low, free.x));
+    if (Math.abs(openX - free.x) < TOLERANCE_PX / frame.view.scale) return free;
     const open = solve(input, { x: openX, y: free.y }, true);
     return open.fits ? open.center : free;
+};
+
+/** Fit the enlarged timeline tile, keeping the seam open only when both can fit. */
+export const resolveTimelineReveal = ({ rect, frame, seamWidth, pad, bottomInset, blockWidth, centered }: Omit<TiltedRevealInput, 'rect'> & {
+    rect: WallSlot;
+    blockWidth: number;
+    centered?: boolean;
+}) => {
+    const { view, anchorX } = frame;
+    const radians = (frame.tiltDeg ?? 0) * Math.PI / 180;
+    const sin = Math.abs(Math.sin(radians));
+    const cos = Math.abs(Math.cos(radians));
+    // Even with the seam closed, a 6×6 tile can exceed the viewport at the minimum wall scale.
+    const fit = Math.min(1,
+        Math.max(1, view.width - 2 * pad - 1) / ((rect.width * cos + rect.height * sin) * view.scale),
+        Math.max(1, view.height - pad - bottomInset - 1) / ((rect.width * sin + rect.height * cos) * view.scale));
+    const tile = fit === 1 ? rect : {
+        ...rect,
+        x: rect.centerX - rect.width * fit / 2,
+        y: rect.centerY - rect.height * fit / 2,
+        width: rect.width * fit,
+        height: rect.height * fit,
+    };
+    const placementAt = (x: number | null) => {
+        const start = centered ? resolveRevealCenter({
+            rect: tile, view, center: frame.center, metrics: BRAVAIS_METRICS, anchorX: x, anchorY: frame.anchorY,
+            seamWidth, pad, bottomInset, centered,
+        }) : frame.center;
+        const center = resolveTiltedRevealCenter({ rect: tile, frame: { ...frame, center: start, anchorX: x }, seamWidth, pad, bottomInset });
+        return { rect: tile, center, anchorX: x };
+    };
+    const current = placementAt(anchorX);
+    if (frame.hidden || anchorX === null || seamWidth <= 1) return current;
+    const left = getSeamBoundaryX(rect.column, BRAVAIS_METRICS, blockWidth);
+    const right = getSeamBoundaryX(rect.column + 1, BRAVAIS_METRICS, blockWidth);
+    const sides = rect.centerX < anchorX ? [right, left] : [left, right];
+    for (const x of new Set([anchorX, ...sides])) {
+        const placement = x === anchorX ? current : placementAt(x);
+        const { center } = placement;
+        const range = openCameraRange(frame, x, seamWidth);
+        const slack = TOLERANCE_PX / view.scale;
+        if (center.x < range.low - slack || center.x > range.high + slack) continue;
+        const box = tiltedScreenBox(tile, { ...frame, center, anchorX: x });
+        if (box.left >= pad - TOLERANCE_PX && box.right <= view.width - pad + TOLERANCE_PX
+            && box.top >= pad - TOLERANCE_PX && box.bottom <= view.height - bottomInset + TOLERANCE_PX) return placement;
+    }
+    return current;
 };

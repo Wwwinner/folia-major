@@ -26,6 +26,7 @@ export type BravaisPanelActions = {
     /** 定位到离缝最近的一份并聚焦（歌曲展开聚焦卡）。 */
     locate: (itemKey: string) => void;
     play: (itemKey: string) => void;
+    open: (itemKey: string) => void;
     fold: () => void;
 };
 

@@ -21,17 +21,19 @@ export type LibraryHomeOnlineTab = HomeOnlineViewTab;
 /** 首页的一级组：Folia（聚合歌单）、当前在线音源、本地、Navidrome。模组的首页页面也在一级，由宿主另外交来（extraTabs）。 */
 export type LibraryHomeGroupKey = 'folia' | 'online' | 'local' | 'navidrome';
 
-/** 待翻译的文案：core 只给 i18n key 与插值，翻译在绑定 / 端口里做（fallback 是翻译为空时的兜底）。 */
+/** 待翻译的文案：core 只给 i18n key 与插值，翻译在绑定 / 端口里做（fallback 是翻译为空时的兜底；literal 表示已本地化的现成文案）。 */
 export type LibraryHomeMessage = {
     key: string;
     values?: Record<string, string | number>;
     fallback?: string;
+    literal?: string;
 };
 
 /** 一个一级页签：不可用时带原因（按钮禁用，原因作提示）。 */
 export type LibraryHomeTab = {
     key: LibraryHomeTabKey;
     label: LibraryHomeMessage;
+    icon?: string;
     disabledReason?: LibraryHomeMessage;
 };
 
@@ -39,6 +41,7 @@ export type LibraryHomeTab = {
 export type LibraryHomeTabView = {
     key: LibraryHomeTabKey;
     label: string;
+    icon?: string;
     disabledReason?: string;
 };
 
@@ -80,6 +83,14 @@ export type LibraryHomeOnlineSource = {
     canUseRadio: boolean;
     /** provider 有自己的推荐页（capabilities.explore）：没有时探索页签不出现。 */
     canUseExplore: boolean;
+    /** provider 有自己的横向时间线页（capabilities.timeline）：复用探索槽位展示。 */
+    canUseTimeline?: boolean;
+    /** provider 的时间线页免登录可用（capabilities.publicTimeline）。 */
+    canUsePublicTimeline?: boolean;
+    /** provider 声明的时间线页签文案（已按界面语言解析）。 */
+    timelineLabel?: string;
+    /** provider 声明的时间线页签图标名（默认 'history'）。 */
+    timelineIcon?: string;
     /** provider 支持私人 FM 模式（FM 卡的描述显示当前模式）。 */
     hasPersonalFmModes: boolean;
 };
