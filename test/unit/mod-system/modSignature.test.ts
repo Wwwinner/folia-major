@@ -136,7 +136,10 @@ describe('signed digest and message (shared vector)', () => {
 
     it('refuses trees that cannot hash the same on every machine', () => {
         const dir = writeVectorTree();
-        fs.symlinkSync('client.mjs', path.join(dir, 'link.mjs'));
+        // Windows junctions exercise the same isSymbolicLink check without requiring Developer Mode.
+        const windows = process.platform === 'win32';
+        fs.symlinkSync(windows ? path.join(dir, 'lib') : 'client.mjs', path.join(dir, 'link.mjs'), windows ? 'junction' : 'file');
+        expect(() => computeSignedDigestDetailed(dir)).toThrow('signed-tree-has-symlink:link.mjs');
         expect(computeSignedDigest(dir)).toBeNull();
     });
 });

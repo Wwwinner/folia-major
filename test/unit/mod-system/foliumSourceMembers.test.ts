@@ -167,6 +167,55 @@ it('finds a source playlist of albums even when the source has no playlist of tr
     }
 });
 
+describe('lyrics@1 artist aliases through the adapter', () => {
+    const build = (lyrics: Record<string, unknown>) => {
+        const def = { ...everything(), capabilities: { 'lyrics@1': { getLyrics: async () => null, ...lyrics } } as FoliumSourceCapabilities };
+        const parts = readFoliumSourceParts('mod-a', def.capabilities, () => {});
+        return buildFoliumSourceProvider(
+            { modId: 'mod-a', hostId: 'folium.mod-a.all', text: createFoliumSourceTextBook('mod-a', 'folium.mod-a.all'), tells: new Set() },
+            def,
+            parts,
+        ) as OnlineMusicProvider;
+    };
+    const song = (id: string, ...artistIds: string[]) => ({
+        id, name: 'T', artists: artistIds.map((artistId) => ({ id: artistId, name: artistId })), album: { id: '', name: '' }, durationMs: 1000,
+    });
+
+    it('has no member for a source without getArtistAliases', () => {
+        expect(build({}).lyrics?.getArtistAliases).toBeUndefined();
+    });
+
+    it('hands the source its own songs, and keeps only names of the songs\' artists, as distinct text', async () => {
+        const seen: unknown[] = [];
+        const provider = build({
+            getArtistAliases: async (songs: Array<{ id: string; artists: Array<{ id: string }> }>) => {
+                seen.push(...songs);
+                return {
+                    a: [' あいみょん ', 'あいみょん', '', 3, null, 'x'.repeat(101)],
+                    b: 'not a list',
+                    c: ['not asked'],
+                    d: [],
+                    __proto__: ['x'],
+                };
+            },
+        });
+        const answer = await provider.lyrics!.getArtistAliases!([song('1', 'a', 'b'), song('2', 'd')]);
+        expect(seen).toMatchObject([{ id: '1', artists: [{ id: 'a' }, { id: 'b' }] }, { id: '2', artists: [{ id: 'd' }] }]);
+        expect(answer).toEqual({ a: ['あいみょん'] });
+    });
+
+    // The host reads eight names of an artist (matchScore.ts): the adapter keeps as many.
+    it('keeps at most eight names of an artist', async () => {
+        const provider = build({ getArtistAliases: async () => ({ a: Array.from({ length: 20 }, (_, index) => `name ${index}`) }) });
+        expect((await provider.lyrics!.getArtistAliases!([song('1', 'a')])).a).toHaveLength(8);
+    });
+
+    it.each(['nope', null, ['a']])('takes an answer that is not a record (%j) as none', async (value) => {
+        const provider = build({ getArtistAliases: async () => value });
+        await expect(provider.lyrics!.getArtistAliases!([song('1', 'a')])).resolves.toEqual({});
+    });
+});
+
 describe('every member of the internal contract has a place for a Folium 2.0 source', () => {
     it('the table places exactly the members the internal contract has', () => {
         for (const [name, destinations] of Object.entries(FOLIUM_SOURCE_MEMBER_DESTINATIONS)) {
