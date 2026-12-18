@@ -9,7 +9,16 @@ export interface FanjiaoAlbum {
     description: string;
     author: string;
     publisher: string;
+    publisherId?: string;
     playCount?: number;
+}
+
+export interface FanjiaoStudio {
+    id: string;
+    name: string;
+    coverUrl: string;
+    description: string;
+    albumCount?: number;
 }
 
 export interface FanjiaoEpisode {
@@ -58,6 +67,8 @@ export interface FanjiaoResponses {
     searchAlbums: FanjiaoPage<FanjiaoAlbum>;
     playlistAlbums: FanjiaoPage<FanjiaoAlbum>;
     album: FanjiaoAlbum;
+    studio: FanjiaoStudio | null;
+    studioAlbums: FanjiaoPage<FanjiaoAlbum>;
     episodes: FanjiaoEpisode[];
     episode: FanjiaoEpisode;
     lyrics: FoliumSourceLyricsResult | null;

@@ -212,12 +212,11 @@ export const toSourceSong = (song: SongResult): FoliumSourceSong => {
         data = { ...(data ?? {}), [field]: value as FoliumJsonValue };
     }
     const album = loose.album as Partial<Album> | undefined;
+    const publicId = String(loose.id ?? '');
     const dto: FoliumSourceSong = {
-        id: ref ? ref.mediaId : String(loose.id ?? ''),
+        id: ref ? ref.mediaId : publicId,
         // A host song whose id is not its mediaId gives that id back as the one mods know it by.
-        ...(ref && loose.id !== undefined && loose.id !== null && String(loose.id) !== '' && String(loose.id) !== ref.mediaId
-            ? { publicId: String(loose.id) }
-            : {}),
+        ...(ref && publicId && publicId !== ref.mediaId ? { publicId } : {}),
         title: loose.name ?? '',
         artists: sourceRefsOf(loose.artists),
         ...(album && (album.name || album.id !== undefined) ? {
@@ -326,6 +325,7 @@ export const toHostCollection = (providerId: OnlineProviderId, collection: Foliu
         ...(artists.length > 0 ? { artists } : {}),
         ...(aliases ? { aliases } : {}),
         ...(typeof raw.publisher === 'string' ? { publisher: raw.publisher } : {}),
+        ...(typeof raw.publisherId === 'string' ? { publisherId: raw.publisherId } : {}),
         ...(typeof raw.isLiked === 'boolean' ? { isLiked: raw.isLiked } : {}),
         ...(raw.listeningRank === 'week' || raw.listeningRank === 'all' ? { listeningRank: raw.listeningRank } : {}),
         ...(personalFm ? { personalFm } : {}),
@@ -355,6 +355,7 @@ export const toSourceCollection = (collection: ProviderCollection): FoliumSource
         ...(collection.aliases ? { aliases: Object.freeze([...collection.aliases]) as string[] } : {}),
         ...(collection.publishedAt !== undefined ? { publishedAt: collection.publishedAt } : {}),
         ...(collection.publisher !== undefined ? { publisher: collection.publisher } : {}),
+        ...(collection.publisherId !== undefined ? { publisherId: collection.publisherId } : {}),
         ...(collection.playCount !== undefined ? { playCount: collection.playCount } : {}),
         ...(collection.updatedAt !== undefined ? { updatedAt: collection.updatedAt } : {}),
         ...(collection.tracksUpdatedAt !== undefined ? { tracksUpdatedAt: collection.tracksUpdatedAt } : {}),

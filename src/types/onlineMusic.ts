@@ -253,6 +253,7 @@ export interface ProviderCollection {
     aliases?: string[];
     publishedAt?: number;
     publisher?: string;
+    publisherId?: string;
     playCount?: number;
     updatedAt?: number;
     tracksUpdatedAt?: number;

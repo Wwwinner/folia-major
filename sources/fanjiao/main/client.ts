@@ -32,6 +32,7 @@ export function signFanjiaoGet(params: Record<string, string | number>, secret: 
 const PATHS: Record<string, true> = {
     '/walkman/api/search/keyword': true, '/walkman/api/album/album_info': true,
     '/walkman/api/album/audio': true, '/walkman/api/audio/info': true,
+    '/walkman/api/up/up_info': true, '/walkman/api/up/album_list': true,
     '/walkman/api/recommend/home/limit': true, '/walkman/api/recommend/major': true,
 };
 

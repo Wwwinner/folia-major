@@ -21,6 +21,8 @@ import { resolveLikeAvailability } from '@/utils/playerLikeAvailability';
 import { buildFoliumQueueSnapshot, resolveFoliumQueueKind, resolveFoliumQueuePlayRequest } from './hostQueue';
 import { canShuffleQueue } from '@/utils/playbackNeighbors';
 import { rerunLyricsTransform } from '@/services/hostExtensionHooks';
+import { omni } from '@/services/onlineMusic/omni';
+import type { CollectionNavigationOrigin, LibraryCollectionDescriptor } from '@/library/core/collection/collection.contract';
 import { resolveFoliumSongRef, toFoliumLines, toFoliumSong } from '../folium/dto';
 import { emitFoliumEvent } from '../folium/events';
 import { registerFoliumHostActions } from '../folium/services';
@@ -52,6 +54,7 @@ export interface FoliumAppActions {
     enqueue: (song: SongResult) => void;
     navigateToPlayer: () => void;
     navigateToHome: () => void;
+    navigateToCollection: (collection: LibraryCollectionDescriptor, origin: CollectionNavigationOrigin) => void;
     /** Folium 1.9: the in-app back of the player, the wall, a collection page and the search page (hostBack.ts). */
     navigateBackFromPlayer: () => void;
     navigateBackFromLattice: () => void;
@@ -180,6 +183,17 @@ export const useFoliumHostActions = (actions: FoliumAppActions) => {
                 view.setIsPanelOpen(true);
             },
             navigate: (target) => (target === 'player' ? actionsRef.current.navigateToPlayer() : actionsRef.current.navigateToHome()),
+            openCollection: ({ source, kind, id, name, coverUrl }) => {
+                if (!omni.isProviderShown(source)) return false;
+                const capabilities = omni.getProviderCapabilities(source);
+                if (!(kind === 'album' ? capabilities.albums : capabilities.artists)) return false;
+                const origin = useAppViewStore.getState().view === 'player' ? 'player' : 'home';
+                actionsRef.current.navigateToCollection({
+                    source: 'online', providerId: source, id, type: kind, name: name ?? '',
+                    ...(coverUrl ? { coverUrl } : {}),
+                }, origin);
+                return true;
+            },
             openVolume: () => actionsRef.current.openVolume(),
             back: () => stepFoliumHostBack({
                 backFromPlayer: () => actionsRef.current.navigateBackFromPlayer(),

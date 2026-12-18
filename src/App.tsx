@@ -2103,6 +2103,7 @@ export default function App() {
         enqueue: addOnlineSongToQueue,
         navigateToPlayer,
         navigateToHome,
+        navigateToCollection,
         navigateBackFromPlayer,
         navigateBackFromLattice,
         backCollection,

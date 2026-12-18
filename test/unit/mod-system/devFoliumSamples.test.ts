@@ -892,7 +892,7 @@ const createOmniConsoleFolium = ({ context = 'main' as 'main' | 'export', minor 
             inExport();
             return Object.freeze({
                 kind: 'album' as const, source: 'netease', id: '77', name: 'The Album', artist: 'Artist',
-                coverUrl: null, description: null, trackCount: null, albumCount: null, publishedAt: null, ref: 'collection-1',
+                coverUrl: null, description: null, trackCount: null, albumCount: null, publishedAt: null, publisher: null, publisherId: null, ref: 'collection-1',
             });
         }),
         getTracks: vi.fn(async (_album: unknown, options: { limit?: number } = {}): Promise<FoliumOmniPage<FoliumSong>> => {

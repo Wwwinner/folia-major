@@ -22,6 +22,7 @@ npm run dev:electron
 
 ## 接口与维护
 
+- 专辑详情和搜索结果用 `up_id` 标识工作室。台本模组的工作室名称可打开原生作品页，目录从 `/walkman/api/up/up_info` 和 `/walkman/api/up/album_list` 读取。作品以专辑展示，翻页按上游每页 50 条的原始顺序推进。
 - 匿名目录取自 `api.fanjiao.co/walkman/api`，以 `album_id` / `audio_id` 作为稳定身份。分集按官方顺序分页。`recommendations@1` 提供首页的专辑推荐和 `continue` 续播电台。首页若实际返回「热门速递」「精品周更」两个官方模块，会在专辑前给出两个原生专辑播放列表（`playlistContents: 'albums'`，固定 id `featured:popular` / `featured:weekly`），卡片封面取模块中第一个真实子专辑；不预取子专辑详情，也不显示分集数。打开播放列表时才读取 `/walkman/api/recommend/major` 的固定 `type` 1 / 3，只返回专辑，不调用分集或账号接口。原生推荐不提供饭角原来的组合分类和五榜。
 - 播放与字幕授权取自分集详情。媒体请求留在主进程，渲染进程的 `hls.js`（固定 `1.7.3`，钉在本目录和根依赖表）只读取本机短时 `folia-mod://` 清单与分片。`playback.external@1` 不经过宿主音频图，不能使用均衡器、宿主频谱、整集音频缓存或音视频导出；重建主窗口会停止原窗口的音轨。
 - `timeline@1` 将本机听剧记录暴露为免登录横向时间线（`publicTimeline: true`），激活时按需执行限量封面和工作室补全；单条操作（标记已听完、重置进度、移出记录）经 `history.ts` 的代次守卫持久化。

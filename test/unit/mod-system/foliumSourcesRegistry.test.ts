@@ -88,6 +88,7 @@ describe('the Folium version, two tracks (plan §9)', () => {
         expect('sources' in one).toBe(false);
         expect('i18n' in one).toBe(false);
         expect('capability' in one.omni).toBe(false);
+        expect('openCollection' in one.ui).toBe(false);
         // Folium 1.10's folium.theme went out to folium 1 mods on main, so both tracks have it.
         expect(typeof one.theme.apply).toBe('function');
         // folium.lyrics stays as it was in 1.x too: no isPureMusicText, the rest as it was.
@@ -95,8 +96,9 @@ describe('the Folium version, two tracks (plan §9)', () => {
         expect(typeof one.lyrics.parse).toBe('function');
         expect(typeof one.lyrics.getLines).toBe('function');
         const two = createFoliumClientApi(mod({ kind: 'standard', sources: undefined }), clientApiOptions('export'));
-        expect(two.host.folium).toEqual({ major: 2, minor: 3 });
+        expect(two.host.folium).toEqual({ major: 2, minor: 4 });
         expect(typeof two.playback.playSongWithQueue).toBe('function');
+        expect(typeof two.ui.openCollection).toBe('function');
         expect(two.sources.supports('search', 1)).toBe(true);
         expect(two.sources.supports('playback.surface', 1)).toBe(true);
         expect(two.sources.supports('playback.surface', 2)).toBe(false);

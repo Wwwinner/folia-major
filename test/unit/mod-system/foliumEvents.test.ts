@@ -118,6 +118,7 @@ const fakeActions = () => ({
     playQueueItem: vi.fn(async () => true),
     replaceQueue: vi.fn(() => ({ status: 'replaced' as const, version: 'v2', length: 0, currentIndex: -1 })),
     toast: vi.fn(), openPlayerPanel: vi.fn(), navigate: vi.fn(), openVolume: vi.fn(), back: vi.fn(() => true),
+    openCollection: vi.fn(() => true),
     getLyricLines: () => [], refreshLyrics: vi.fn(),
 });
 

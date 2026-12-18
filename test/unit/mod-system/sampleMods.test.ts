@@ -4,6 +4,7 @@ import { createRequire } from 'module';
 import fs from 'fs';
 import path from 'path';
 import { pathToFileURL } from 'node:url';
+import { listFiles } from '../../../dev/mcp/ts-code-map/files.mjs';
 
 // test/unit/mod-system/sampleMods.test.ts
 // Every mod shipped in the repository's mods/ directory is Folium 1: its
@@ -23,9 +24,11 @@ HTMLCanvasElement.prototype.getContext = (() => null) as typeof HTMLCanvasElemen
 
 const MODS_DIR = path.resolve(__dirname, '../../../mods');
 const BETA_SAMPLES = new Set(['sample-beta-hello']);
-const modDirectories = fs.readdirSync(MODS_DIR, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory() && !entry.name.startsWith('.'))
-    .map((entry) => path.join(MODS_DIR, entry.name));
+// Include new samples before git add, but leave ignored local installations out of the repository suite.
+const sampleFiles: string[] = listFiles(MODS_DIR);
+const modDirectories = [...new Set(sampleFiles
+    .filter(file => file.includes('/') && !file.startsWith('.'))
+    .map(file => path.join(MODS_DIR, file.split('/')[0])))];
 
 describe('repository sample mods', () => {
     it('has samples to check', () => {

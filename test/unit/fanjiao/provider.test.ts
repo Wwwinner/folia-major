@@ -1,9 +1,12 @@
 // @builtin-sources
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { omni } from '@/services/onlineMusic/omni';
+import { canResolveSongCatalogRef } from '@/services/onlineMusic/catalogRefs';
 import { itemTraits } from '@/services/onlineMusic/itemTraits';
 import { toFoliumSong } from '@/mods/folium/dto';
 import { emitFoliumEvent } from '@/mods/folium/events';
+import { createFoliumOmniService, registerFoliumOmniSource } from '@/mods/folium/omni/service';
+import { FOLIUM_HOST_OMNI_SOURCE } from '@/mods/runtime/omni/hostOmni';
 import { useOnlineProviderAccountStore } from '@/stores/useOnlineProviderAccountStore';
 import { useSearchNavigationStore } from '@/stores/useSearchNavigationStore';
 import { createFoliumClientApi } from '@/mods/folium/api';
@@ -15,7 +18,7 @@ import { freshFmSongs } from '@/utils/fmQueue';
 import type * as ModIpc from '@/mods/ipc';
 import type { FoliumClientApi, FoliumStorage } from '@/mods/folium/contract';
 import type { FoliumSourceSong } from '@/mods/folium/sources/contract';
-import type { FanjiaoAlbum, FanjiaoEpisode, FanjiaoHistoryEntry, FanjiaoParams, FanjiaoPlaylist, FanjiaoRequest, FanjiaoResponses, FanjiaoRpcResponse } from '../../../sources/fanjiao/contracts';
+import type { FanjiaoAlbum, FanjiaoEpisode, FanjiaoHistoryEntry, FanjiaoParams, FanjiaoPlaylist, FanjiaoRequest, FanjiaoResponses, FanjiaoRpcResponse, FanjiaoStudio } from '../../../sources/fanjiao/contracts';
 import activate from '../../../sources/fanjiao/client/index';
 import { createFanjiaoHistory } from '../../../sources/fanjiao/client/history';
 import { createFanjiaoPlayer } from '../../../sources/fanjiao/client/player';
@@ -61,10 +64,11 @@ let nextAudio: Promise<void> | undefined;
 let failReopen = false;
 const provider = 'fanjiao';
 const album: FanjiaoAlbum = {
-    id: '20', name: '冬日花火', author: 'Writer', publisher: 'Studio', description: '', coverUrl: '',
+    id: '20', name: '冬日花火', author: 'Writer', publisher: 'Studio', publisherId: '32', description: '', coverUrl: '',
     coverVariants: { landscape: 'https://example.com/wide.png', portrait: 'https://example.com/tall.png', square: 'https://example.com/square.png' },
 };
 const recommended: FanjiaoAlbum = { ...album, id: '21', name: '夏日花火' };
+const studio: FanjiaoStudio = { id: '32', name: 'Studio', coverUrl: 'https://example.com/studio.png', description: 'Bio', albumCount: 2 };
 const popularPlaylist: FanjiaoPlaylist = {
     kind: 'playlist', id: 'featured:popular', name: '热门速递',
     coverUrl: 'https://example.com/popular.png', playlistContents: 'albums',
@@ -102,6 +106,13 @@ const unbind = setBuiltinSourceRpc(provider, {
         if (operation === 'album') return { ok: true, data: album };
         const values = params as FanjiaoParams | undefined;
         if (operation === 'episodes') return { ok: true, data: values?.id === recommended.id ? [summerEpisode] : episodes };
+        if (operation === 'studio') return { ok: true, data: values?.id === studio.id ? studio : null };
+        if (operation === 'studioAlbums') {
+            const offset = values?.offset ?? 0;
+            const limit = values?.limit ?? 50;
+            const items = [album, recommended].slice(offset, offset + limit);
+            return { ok: true, data: { items, total: 2, hasMore: offset + items.length < 2, nextOffset: offset + items.length } };
+        }
         if (operation === 'audioSource') {
             const token = `${values?.id}-${++issuance}`;
             if (failReopen) { failReopen = false; return { ok: false, code: 'network' }; }
@@ -123,6 +134,50 @@ afterEach(() => {
 });
 
 describe('饭角经 Omni 的原生目录', () => {
+    it('经工作室标识读取资料与作品，同时保留真实分集专辑链接', async () => {
+        const page = { limit: 1, offset: 0 };
+        const [work] = (await omni.searchProviderCollections(provider, 'album', album.name, page)).items;
+        expect(work).toMatchObject({ publisher: studio.name, publisherId: studio.id });
+        await expect(omni.getAlbumDetail(work)).resolves.toMatchObject({ publisherId: studio.id });
+        await vi.waitFor(() => expect(modStorage.get('fanjiao:albumMeta')).toMatchObject({
+            [album.id]: { studio: studio.name, coverVariants: album.coverVariants },
+        }));
+        expect(omni.getProviderCapabilities(provider)).toMatchObject({ albums: true, artists: true });
+
+        const key = { providerId: provider, id: studio.id, type: 'artist', name: '' };
+        const detail = await omni.getArtistDetail(key);
+        expect(detail).toMatchObject({ ...studio, type: 'artist', providerId: provider });
+        await expect(omni.getArtistDetail({ ...key, id: '999' })).resolves.toBeNull();
+        const works = await omni.getArtistAlbums(key, page);
+        expect(works).toMatchObject({ items: [{ id: album.id, publisherId: studio.id }], total: 2, hasMore: true, nextOffset: 1 });
+        await expect(omni.getArtistAlbums(key, { ...page, offset: works.nextOffset })).resolves.toMatchObject({
+            items: [{ id: recommended.id }], total: 2, hasMore: false, nextOffset: 2,
+        });
+        await expect(omni.getArtistSongs(key, page)).resolves.toMatchObject({ items: [], hasMore: false });
+
+        const [episode] = (await omni.getCollectionTracks(work, page)).items;
+        expect(episode.artists[0]).not.toHaveProperty('catalogRef');
+        expect(canResolveSongCatalogRef(episode, 'artist', episode.artists[0])).toBe(false);
+        expect(canResolveSongCatalogRef(episode, 'album', episode.album)).toBe(true);
+
+        registerFoliumOmniSource(FOLIUM_HOST_OMNI_SOURCE);
+        try {
+            const api = createFoliumOmniService({
+                id: 'script-book', name: 'Script book', version: '1.0.0', folium: 2, author: null, description: null,
+                permissions: [], status: 'loaded', error: null, enabled: true, trustStale: false,
+                signature: { status: 'unsigned', reason: null, keyId: null, keyLabel: null, signedAt: null },
+                devSource: false, experimental: [], embedOrigins: [], folia: null, hasMain: false, clientUrl: null,
+            }, 'main');
+            const summary = await api.getAlbum(toFoliumSong(episode)!);
+            const fullWork = await api.resolveCollection(summary!);
+            expect(fullWork).toMatchObject({ publisher: studio.name, publisherId: studio.id });
+            const publisher = await api.resolveCollection({ source: fullWork!.source, kind: 'artist', id: fullWork!.publisherId! });
+            expect(publisher).toMatchObject({ kind: 'artist', name: studio.name, albumCount: 2, publisherId: null });
+            await expect(api.getArtistAlbums(publisher!, { limit: 1 })).resolves.toMatchObject({
+                items: [{ kind: 'album', id: album.id, publisherId: studio.id }], total: 2,
+            });
+        } finally { registerFoliumOmniSource(null); }
+    });
     it('从原生搜索回车直接搜专辑，并能恢复旧的单曲搜索记录', async () => {
         const previous = useSearchNavigationStore.getState();
         const deps = { localSongs: [], t: (key: string) => key };
@@ -166,7 +221,7 @@ describe('饭角经 Omni 的原生目录', () => {
         });
         expect(feed.partial).toBeUndefined();
         await vi.waitFor(() => expect(modStorage.get('fanjiao:albumMeta')).toMatchObject({
-            [recommended.id]: { studio: album.publisher, coverVariants: recommended.coverVariants },
+            [recommended.id]: { studio: studio.name, coverVariants: recommended.coverVariants },
         }));
         const tracks = await omni.getCollectionTracks(feed.recommendedCollections[0], { limit: 20, offset: 0 });
         expect(tracks.items.map(song => song.id)).toEqual(['103', '99', '101']);
@@ -538,7 +593,8 @@ describe('饭角听剧记录与断点续播', () => {
                 ...folium.omni, getTracks,
                 resolveCollection: async () => ({
                     kind: 'album', source: id, id: album.id, name: album.name, artist: album.author,
-                    coverUrl: null, description: null, trackCount: 2, albumCount: null, publishedAt: null, ref: 'album-ref',
+                    coverUrl: null, description: null, trackCount: 2, albumCount: null, publishedAt: null,
+                    publisher: studio.name, publisherId: studio.id, ref: 'album-ref',
                 }),
             },
             playback: {
@@ -579,7 +635,7 @@ describe('饭角听剧记录与断点续播', () => {
         const resolveCollection = vi.fn<FoliumClientApi['omni']['resolveCollection']>().mockResolvedValue({
             kind: 'album', source: id, id: album.id, name: album.name, artist: album.author,
             coverUrl: null, description: null, trackCount: 2, albumCount: null, publishedAt: null,
-            ref: 'album-ref',
+            publisher: studio.name, publisherId: studio.id, ref: 'album-ref',
         });
         const getTracks = vi.fn<FoliumClientApi['omni']['getTracks']>().mockResolvedValue({ items: queue, nextCursor: null, total: 2 });
         const playSongWithQueue = vi.fn<FoliumClientApi['playback']['playSongWithQueue']>().mockResolvedValue(true);

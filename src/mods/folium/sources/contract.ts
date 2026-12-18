@@ -435,6 +435,8 @@ export interface FoliumSourceCollection {
     publishedAt?: number;
     /** The label or publisher. */
     publisher?: string;
+    /** The album publisher's artist id at this source, when it has a catalog page. */
+    publisherId?: string;
     /** Plays the source counts. */
     playCount?: number;
     /** Last change, milliseconds since the epoch. */

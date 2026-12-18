@@ -2,7 +2,7 @@
 
 # Folium API 参考
 
-当前契约版本：**Folium 2.3**。
+当前契约版本：**Folium 2.4**。
 
 本文列出模组能用到的全部公开类型，内容直接来自契约文件 [`src/mods/folium/contract.ts`](../../src/mods/folium/contract.ts)
 （client 入口）、[`src/mods/folium/sources/contract.ts`](../../src/mods/folium/sources/contract.ts)（音源）与 [`src/mods/folium/mainContract.ts`](../../src/mods/folium/mainContract.ts)（main 入口），
@@ -963,6 +963,7 @@ Options for `folium.ui.icon`.
 | `openPlayerPanel()` | `(tabId?: string): void` | Opens the player panel, optionally on one of this mod's panel tabs (local id). |
 | `openHomeTab()` | `(tabId: string): void` | Opens this mod's registered home tab (local id). Rejects unknown tabs. |
 | `navigate()` | `(view: 'home' \| 'player'): void` | Switches to the home or player view. |
+| `openCollection()` | `(collection: FoliumCollection \| (FoliumCollectionKey & { readonly name?: string; readonly coverUrl?: string \| null })): boolean` | Folium 2: opens an online album or artist in the host's library from the main window. Pass a collection DTO or its source, kind and id, with an optional name and cover for the opening view. Returns true when navigation starts and false when the source is missing or does not support that kind. Throws TypeError for an invalid collection key. Check whether the method exists on older hosts. |
 | `openVolume()` | `(): void` | Opens the host volume panel (the command palette's volume command). |
 | `back()` | `(): boolean` | Folium 1.9: goes back one level, as one press of Escape does. The topmost thing that can step back takes it: an open dialog, the command palette or the settings window closes; then what a page has open over itself (a focused card, a list panel, a filter); then the page: the player panel closes, the player and the wall return to where they were opened from, a collection page returns to the one before it, the search page and a mod's home page close. Returns true when the host took it, false when there was nothing to go back from (the home page with nothing open): a mod that binds a mouse button to it lets the click through then. An open window always takes it, also one that stays open: a dialog busy with work, or one that Escape does not close; nothing under it moves. Unlike the key it never leaves fullscreen. One call is one level: never call it in a loop, and not from a handler of the Escape key, which the host answers itself. Call it on the press of the button (`pointerdown`), before the host's own "press outside closes" handling takes a level of its own. An older host has no `back`: check `folium.host.folium.minor >= 9` first. |
 | `pickFile()` | `(options?: { accept?: 'video' \| 'audio' \| 'image' \| 'any'; persist?: boolean }): Promise<FoliumFileHandle \| null>` | Lets the user pick a local file; null when cancelled. With `persist` the pick is remembered for this mod and the handle carries a `grantId` for restoreFile. |
@@ -971,7 +972,7 @@ Options for `folium.ui.icon`.
 | `embed()` | `(container: HTMLElement, url: string, options?: { title?: string; allow?: string[] }): FoliumDisposer` | Embeds an external page in `container` as a sandboxed iframe. The URL's origin must be listed in the manifest `embedOrigins` (needs `net.embed`). |
 | `icon()` | `(name: string, options?: FoliumIconOptions): Promise<SVGSVGElement \| null>` | One of the host's icons as a new <svg> element the mod owns, from the icon set of lucide-react 1.48, the version Folia bundles, named as on lucide.dev (e.g. "play", "skip-forward"). Resolves to null for a name that version does not have, including icons added in later lucide releases. Works in every context, the export window included. |
 
-相关：[FoliumFileHandle](#foliumfilehandle) · [FoliumDisposer](#foliumdisposer) · [FoliumIconOptions](#foliumiconoptions)
+相关：[FoliumCollection](#foliumcollection) · [FoliumCollectionKey](#foliumcollectionkey) · [FoliumFileHandle](#foliumfilehandle) · [FoliumDisposer](#foliumdisposer) · [FoliumIconOptions](#foliumiconoptions)
 
 ### FoliumFetchInit
 
@@ -1180,6 +1181,8 @@ not know as one you cannot read.
 | `readonly trackCount` | `number \| null` | Songs on an album; null when unknown (a summary from a song or a list carries less). |
 | `readonly albumCount` | `number \| null` | An artist's albums; null when unknown. |
 | `readonly publishedAt` | `number \| null` | An album's release time, milliseconds since the epoch; null when unknown. |
+| `readonly publisher` | `string \| null` | The album's studio or publisher; null when unknown or for an artist. |
+| `readonly publisherId` | `string \| null` | The album publisher's artist id at this source; null when unknown or for an artist. |
 | `readonly ref` | `string` | Opaque handle for getTracks / getArtistAlbums; valid for the session. |
 
 ### FoliumOmniErrorCode
@@ -2709,6 +2712,7 @@ Folium 2: a playlist, an album, an artist, or a list the source makes (`radio`, 
 | `aliases?` | `string[]` | Other names. |
 | `publishedAt?` | `number` | Release time, milliseconds since the epoch. |
 | `publisher?` | `string` | The label or publisher. |
+| `publisherId?` | `string` | The album publisher's artist id at this source, when it has a catalog page. |
 | `playCount?` | `number` | Plays the source counts. |
 | `updatedAt?` | `number` | Last change, milliseconds since the epoch. |
 | `tracksUpdatedAt?` | `number` | Last change of its songs, milliseconds since the epoch. |
@@ -4209,7 +4213,7 @@ Folium 2: `api.windows` of a source mod.
 The Folium version this host implements; mods read it at runtime as `folium.host.folium`.
 
 ```ts
-const FOLIUM_VERSION = Object.freeze({ major: 2, minor: 3 })
+const FOLIUM_VERSION = Object.freeze({ major: 2, minor: 4 })
 ```
 
 ### FoliumId

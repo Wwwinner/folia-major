@@ -63,6 +63,7 @@ export interface FoliumHostActions {
     toast: (message: string, type: 'info' | 'success' | 'error', durationMs?: number) => void;
     openPlayerPanel: (tab: string | null) => void;
     navigate: (view: 'home' | 'player') => void;
+    openCollection: FoliumUiService['openCollection'];
     openVolume: () => void;
     /** Folium 1.9: one level back, as the host's Escape goes; false when there was nothing to go back from. */
     back: () => boolean;
@@ -270,7 +271,7 @@ const createEmbed = (
     return () => frame.remove();
 };
 
-export const createFoliumUiService = (mod: ModRuntimeInfo, context: FoliumContextKind): FoliumUiService => Object.freeze({
+export const createFoliumUiService = (mod: ModRuntimeInfo, context: FoliumContextKind) => Object.freeze({
     toast: (message: string, options: { type?: 'info' | 'success' | 'error'; durationMs?: number } = {}) => {
         requireActions('ui', context).toast(String(message), options.type ?? 'info', options.durationMs);
     },
@@ -288,6 +289,23 @@ export const createFoliumUiService = (mod: ModRuntimeInfo, context: FoliumContex
         if (view !== 'home' && view !== 'player') throw new Error(`ui.navigate: unknown view "${String(view)}"`);
         requireActions('ui', context).navigate(view);
     },
+    ...(mod.folium === 2 ? {
+        openCollection: (collection: unknown) => {
+            if (!collection || typeof collection !== 'object' || Array.isArray(collection)) {
+                throw new TypeError('ui.openCollection: expected a collection');
+            }
+            const { source, kind, id, name, coverUrl } = collection as Record<string, unknown>;
+            if ((kind !== 'album' && kind !== 'artist') || typeof source !== 'string' || !source.trim()
+                || typeof id !== 'string' || !id.trim()) {
+                throw new TypeError('ui.openCollection: expected an album or artist with a source and id');
+            }
+            return requireActions('ui', context).openCollection({
+                source: source.trim(), kind, id: id.trim(),
+                name: typeof name === 'string' ? name : undefined,
+                coverUrl: typeof coverUrl === 'string' ? coverUrl : undefined,
+            });
+        },
+    } : {}),
     openVolume: () => requireActions('ui', context).openVolume(),
     back: () => requireActions('ui', context).back(),
     pickFile: async (options: { accept?: 'video' | 'audio' | 'image' | 'any'; persist?: boolean } = {}) => {

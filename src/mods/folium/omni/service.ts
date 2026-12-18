@@ -190,6 +190,10 @@ const collectionKeyOf = (key: unknown): FoliumCollectionKey => {
 /** Whether a source id is a source built into Folia or a mod's own (`omni.providers`). */
 const originOf = (providerId: string) => (isFoliumProviderId(providerId) ? 'mod' as const : 'host' as const);
 
+// Folium 1.10 has a frozen collection shape. Keep the original ref so paging still resolves the host DTO.
+const legacyCollection = ({ publisher: _publisher, publisherId: _publisherId, ...collection }: FoliumCollection) =>
+    Object.freeze(collection) as FoliumCollection;
+
 /**
  * `folium.omni` for one mod in `context`. `stopped` refuses calls after the activation was torn down;
  * `onRelease` receives the function that ends it, which aborts the calls still under way.
@@ -202,6 +206,7 @@ export const createFoliumOmniService = (
 ): Omit<FoliumOmniService, 'capability'> => {
     // Folium 2.0: the sources this mod provides itself (a source mod's resolved ids); its calls to them are not counted.
     const ownSources = new Set((mod.sources ?? []).map((source) => source.id));
+    const foliumTwo = mod.folium === 2;
     const ownsSource = (providerId: string) => ownSources.has(providerId);
 
     // The calls under way, aborted when the activation ends: each then rejects with `aborted`.
@@ -286,19 +291,22 @@ export const createFoliumOmniService = (
             sourceOf();
             const ref = songRefOf(song);
             const signal = signalOf(optionsOf(options));
-            return run('getAlbum', signal, (source, call) => source.getAlbum(ref, call));
+            const album = await run('getAlbum', signal, (source, call) => source.getAlbum(ref, call));
+            return foliumTwo || !album ? album : legacyCollection(album);
         },
         getArtists: async (song: FoliumSong, options?: { signal?: AbortSignal }) => {
             sourceOf();
             const ref = songRefOf(song);
             const signal = signalOf(optionsOf(options));
-            return run('getArtists', signal, (source, call) => source.getArtists(ref, call));
+            const artists = await run('getArtists', signal, (source, call) => source.getArtists(ref, call));
+            return foliumTwo ? artists : Object.freeze(artists.map(legacyCollection));
         },
         resolveCollection: async (key: FoliumCollectionKey, options?: { signal?: AbortSignal }) => {
             sourceOf();
             const checked = collectionKeyOf(key);
             const signal = signalOf(optionsOf(options));
-            return run('resolveCollection', signal, (source, call) => source.resolveCollection(checked, call));
+            const collection = await run('resolveCollection', signal, (source, call) => source.resolveCollection(checked, call));
+            return foliumTwo || !collection ? collection : legacyCollection(collection);
         },
         getTracks: async (collection: FoliumCollection, options?: { cursor?: string; limit?: number; signal?: AbortSignal }) => {
             sourceOf();
@@ -312,7 +320,8 @@ export const createFoliumOmniService = (
             const ref = collectionRefOf(artist);
             const given = optionsOf(options);
             const page = pageOf(given, LIST_PAGE);
-            return run('getArtistAlbums', signalOf(given), (source, call) => source.getArtistAlbums(ref, page, call));
+            const albums = await run('getArtistAlbums', signalOf(given), (source, call) => source.getArtistAlbums(ref, page, call));
+            return foliumTwo ? albums : Object.freeze({ ...albums, items: Object.freeze(albums.items.map(legacyCollection)) });
         },
     });
 };

@@ -19,11 +19,14 @@ import { createRoot, type Root } from 'react-dom/client';
 import type { SongResult } from '@/types';
 import { usePlaybackStore } from '@/stores/usePlaybackStore';
 import { useAudioSettingsStore } from '@/stores/useAudioSettingsStore';
+import { useAppViewStore } from '@/stores/useAppViewStore';
 import { useStatusMessageStore } from '@/stores/useStatusMessageStore';
 import { addFoliumEventHandler, removeFoliumEventHandlers } from '@/mods/folium/events';
 import { FOLIUM_SONG_REF_POOL_SIZE, resolveFoliumSongRef, toFoliumSong } from '@/mods/folium/dto';
 import { useFoliumHostActions, type FoliumAppActions } from '@/mods/runtime/hostActions';
-import { createFoliumLyricsService, createFoliumPlaybackService } from '@/mods/folium/services';
+import { createFoliumLyricsService, createFoliumPlaybackService, createFoliumUiService } from '@/mods/folium/services';
+import { registerOnlineMusicProvider, unregisterOnlineMusicProvider } from '@/services/onlineMusic/providerRegistry';
+import { getSourceStates, setSourceStates } from '@/services/onlineMusic/sourceStates';
 import { installFoliumHostEvents } from '@/mods/runtime/hostEvents';
 import { buildLineRenderHints } from '@/utils/lyrics/renderHints';
 import type { ModRuntimeInfo } from '@/mods/types';
@@ -53,7 +56,7 @@ const song = (id: number) => ({ id, name: `song ${id}` }) as unknown as SongResu
 const appActions = (overrides: Partial<FoliumAppActions> = {}): FoliumAppActions => ({
     play: vi.fn(), pause: vi.fn(), toggle: vi.fn(), seek: vi.fn(), seekToLyricTime: vi.fn(),
     next: vi.fn(), previous: vi.fn(), playSong: vi.fn(), playQueueSong: vi.fn(), enqueue: vi.fn(),
-    navigateToPlayer: vi.fn(), navigateToHome: vi.fn(),
+    navigateToPlayer: vi.fn(), navigateToHome: vi.fn(), navigateToCollection: vi.fn(),
     navigateBackFromPlayer: vi.fn(), navigateBackFromLattice: vi.fn(), backCollection: vi.fn(), closeSearchView: vi.fn(),
     shuffleQueue: vi.fn(), toggleLike: vi.fn(), openVolume: vi.fn(),
     isLiked: false, controlsDisabled: false, isLyricsLoading: false,
@@ -78,6 +81,7 @@ const render = (actions: FoliumAppActions) => {
 
 const initialPlayback = usePlaybackStore.getState();
 const initialAudio = useAudioSettingsStore.getState();
+const initialView = useAppViewStore.getState().view;
 beforeEach(() => {
     usePlaybackStore.setState(initialPlayback, true);
     useAudioSettingsStore.setState(initialAudio, true);
@@ -86,11 +90,56 @@ beforeEach(() => {
 afterEach(() => {
     act(() => root?.unmount());
     root = null;
+    useAppViewStore.setState({ view: initialView });
     removeFoliumEventHandlers('mod-a');
     document.body.replaceChildren();
 });
 
 describe('folium host actions', () => {
+    it('opens supported online collections with the current view as the navigation origin', () => {
+        const source = 'folium.mod-a.studios';
+        const initialStates = getSourceStates();
+        const actions = appActions();
+        render(actions);
+        registerOnlineMusicProvider({
+            id: source, displayName: 'Studios', normalizeSong: () => { throw new Error('Unexpected song'); },
+            capabilities: {
+                search: false, playback: false, lyrics: false, auth: false, userLibrary: false, playlists: false,
+                albums: false, artists: true, recommendations: false, mutations: false, wordByWordLyrics: false,
+            },
+        });
+        try {
+            const ui = createFoliumUiService({ ...mod, folium: 2 }, 'main');
+            const key = { source, kind: 'artist', id: '42' } as const;
+            const coverUrl = 'https://example.com/studio.png';
+            useAppViewStore.setState({ view: 'player' });
+            expect(ui.openCollection?.({ ...key, name: 'Studio', coverUrl })).toBe(true);
+            expect(actions.navigateToCollection).toHaveBeenLastCalledWith({
+                source: 'online', providerId: source, id: '42', type: 'artist', name: 'Studio', coverUrl,
+            }, 'player');
+
+            useAppViewStore.setState({ view: 'home' });
+            expect(ui.openCollection?.(key)).toBe(true);
+            expect(actions.navigateToCollection).toHaveBeenLastCalledWith({
+                source: 'online', providerId: source, id: '42', type: 'artist', name: '',
+            }, 'home');
+            expect(ui.openCollection?.({ ...key, kind: 'album' })).toBe(false);
+            expect(ui.openCollection?.({ ...key, source: 'missing-provider' })).toBe(false);
+            setSourceStates({ ...initialStates, [source]: 'matching' });
+            expect(ui.openCollection?.(key)).toBe(false);
+            expect(actions.navigateToCollection).toHaveBeenCalledTimes(2);
+
+            for (const invalid of [null, [], 1, { ...key, kind: 'playlist' }, { ...key, source: ' ' }, { ...key, id: '' }]) {
+                expect(() => ui.openCollection?.(invalid)).toThrow(TypeError);
+            }
+            const exported = createFoliumUiService({ ...mod, folium: 2 }, 'export');
+            expect(() => exported.openCollection?.(key)).toThrow('ui-unavailable-in-export-context');
+        } finally {
+            setSourceStates(initialStates);
+            unregisterOnlineMusicProvider(source);
+        }
+    });
+
     it('shuffles only a queue the player bar could shuffle', () => {
         const actions = appActions();
         render(actions);

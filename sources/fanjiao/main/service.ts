@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import type {
     FanjiaoAlbum, FanjiaoPage, FanjiaoParams, FanjiaoResponses, FanjiaoRpcResponse,
 } from '../contracts';
-import { albumDto, episodeDto, requireId } from './catalog';
+import { albumDto, episodeDto, requireId, studioDto } from './catalog';
 import { createFanjiaoClient, type FanjiaoClient, type FanjiaoFetch, type FanjiaoFetchInit } from './client';
 import { createEpisodeInfoCache, type EpisodeInfoCache } from './episodeInfoCache';
 import { record, type FanjiaoRecord } from './normalize';
@@ -11,6 +11,7 @@ import { fetchRecommendedCollections, recommendationLimit } from './recommendati
 import {
     createPlaybackSession, getEpisodeLyrics, readMediaAsset, type FanjiaoPlaybackSession,
 } from './session';
+import { fetchStudioAlbums } from './studios';
 import { resolveVod, type FanjiaoResolveMedia } from './vod';
 
 // sources/fanjiao/main/service.ts
@@ -24,6 +25,7 @@ const withCode = (message: string, code: ErrorCode): Error & { code: ErrorCode }
 
 const OPERATIONS: Record<keyof FanjiaoResponses, true> = {
     status: true, recommendations: true, searchAlbums: true, playlistAlbums: true, album: true,
+    studio: true, studioAlbums: true,
     episodes: true, episode: true, lyrics: true, audioSource: true, hasAudio: true, closeAudio: true,
 };
 const isOperation = (value: string): value is keyof FanjiaoResponses => Object.hasOwn(OPERATIONS, value);
@@ -154,6 +156,8 @@ export function createFanjiaoService(options: FanjiaoServiceOptions): FanjiaoSer
                     hasMore: page * limit < total, nextOffset: offset + limit } satisfies FanjiaoPage<FanjiaoAlbum>;
             }
             case 'album': return getAlbum(params.id);
+            case 'studio': return studioDto(await upstream.get('/walkman/api/up/up_info', { up_id: requireId(params.id) }));
+            case 'studioAlbums': return fetchStudioAlbums(upstream, params.id, params.limit, params.offset);
             case 'episodes': {
                 const id = requireId(params.id);
                 const [album, data] = await Promise.all([

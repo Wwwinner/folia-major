@@ -16,7 +16,7 @@
 // 里面的每个文件都算模组的内容），路径改成拷过去的位置。这个文件只给编辑器看，宿主不读它。
 
 /** The Folium version this host implements; mods read it at runtime as `folium.host.folium`. */
-export declare const FOLIUM_VERSION: { readonly major: 2; readonly minor: 3 };
+export declare const FOLIUM_VERSION: { readonly major: 2; readonly minor: 4 };
 
 /** `modid:name`, like a Forge ResourceLocation. The mod id part is added by the host. */
 export type FoliumId = string;
@@ -1490,6 +1490,13 @@ export interface FoliumUiService {
     openHomeTab(tabId: string): void;
     /** Switches to the home or player view. */
     navigate(view: 'home' | 'player'): void;
+    /**
+     * Folium 2: opens an online album or artist in the host's library from the main window.
+     * Pass a collection DTO or its source, kind and id, with an optional name and cover for the opening view.
+     * Returns true when navigation starts and false when the source is missing or does not support that kind.
+     * Throws TypeError for an invalid collection key. Check whether the method exists on older hosts.
+     */
+    openCollection(collection: FoliumCollection | (FoliumCollectionKey & { readonly name?: string; readonly coverUrl?: string | null })): boolean;
     /** Opens the host volume panel (the command palette's volume command). */
     openVolume(): void;
     /**
@@ -1782,6 +1789,10 @@ export interface FoliumCollection {
     readonly albumCount: number | null;
     /** An album's release time, milliseconds since the epoch; null when unknown. */
     readonly publishedAt: number | null;
+    /** The album's studio or publisher; null when unknown or for an artist. */
+    readonly publisher: string | null;
+    /** The album publisher's artist id at this source; null when unknown or for an artist. */
+    readonly publisherId: string | null;
     /** Opaque handle for getTracks / getArtistAlbums; valid for the session. */
     readonly ref: string;
 }
@@ -3425,6 +3436,8 @@ export interface FoliumSourceCollection {
     publishedAt?: number;
     /** The label or publisher. */
     publisher?: string;
+    /** The album publisher's artist id at this source, when it has a catalog page. */
+    publisherId?: string;
     /** Plays the source counts. */
     playCount?: number;
     /** Last change, milliseconds since the epoch. */

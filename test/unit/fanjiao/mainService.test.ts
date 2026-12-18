@@ -38,6 +38,70 @@ function serviceWith(
     });
 }
 
+describe('Fanjiao studio directory', () => {
+    it('reads signed studio details and treats a successful response without identity as absent', async () => {
+        const service = createFanjiaoService({
+            mediaUrl, secret: 'fixture',
+            fetch: async (input, init) => {
+                const url = new URL(input);
+                expect(url.pathname).toBe('/walkman/api/up/up_info');
+                expect(init.headers).toHaveProperty('signature', expect.stringMatching(/^[a-f0-9]{32}$/));
+                const data = url.searchParams.get('up_id') === '32'
+                    ? { up_id: 32, name: 'Studio', avatar: 'http://static.rela.me/studio.png', up_album_total: 3 }
+                    : {};
+                return Response.json({ code: 0, data });
+            },
+        });
+        try {
+            await expect(service.rpc('studio', { id: '32' })).resolves.toEqual({ ok: true, data: {
+                id: '32', name: 'Studio', coverUrl: 'https://static.rela.me/studio.png', description: '', albumCount: 3,
+            } });
+            await expect(service.rpc('studio', { id: '999' })).resolves.toEqual({ ok: true, data: null });
+            await expect(service.request('studio', { id: '0' })).rejects.toThrow('Invalid Fanjiao media ID');
+        } finally { service.dispose(); }
+    });
+
+    it('slices intersecting 50-row pages and advances across duplicate and damaged rows', async () => {
+        const get = vi.fn<FanjiaoClient['get']>(async (_path, { page }) => ({
+            paging: { page, page_size: 50, total: 103 },
+            list: page === 1 ? Array.from({ length: 50 }, (_, index) => ({ ...albumRaw, album_id: index + 1 }))
+                : [{ ...albumRaw, album_id: 50 }, { album_id: 0 }, { ...albumRaw, album_id: 53, up_id: 32 }],
+        }));
+        const service = serviceWith(get);
+        try {
+            await expect(service.rpc('studioAlbums', { id: '32', offset: 48, limit: 5 })).resolves.toMatchObject({
+                ok: true, data: { items: [{ id: '49' }, { id: '50' }, { id: '53', publisherId: '32' }],
+                    total: 103, hasMore: true, nextOffset: 53 },
+            });
+            expect(get.mock.calls.map(([path, params]) => [path, params])).toEqual([1, 2].map(page => [
+                '/walkman/api/up/album_list', { up_id: '32', page, size: 50 },
+            ]));
+        } finally { service.dispose(); }
+    });
+
+    it('treats null lists as empty and validates paging and request bounds', async () => {
+        const get = vi.fn<FanjiaoClient['get']>(async (_path, { page }) => ({
+            paging: { page, page_size: 50, total: 0 }, list: null,
+        }));
+        const service = serviceWith(get);
+        try {
+            for (const offset of [undefined, 150, Number.MAX_SAFE_INTEGER]) {
+                await expect(service.rpc('studioAlbums', { id: '32', offset })).resolves.toEqual({
+                    ok: true, data: { items: [], total: 0, hasMore: false, nextOffset: offset ?? 0 },
+                });
+            }
+            expect(get).toHaveBeenCalledTimes(3);
+            expect(get.mock.calls[0]?.[1]).toEqual({ up_id: '32', page: 1, size: 50 });
+            for (const params of [{ limit: 101 }, { limit: 1.5 }, { offset: -1 }, { offset: Number.MAX_SAFE_INTEGER + 1 }]) {
+                await expect(service.rpc('studioAlbums', { id: '32', ...params })).resolves.toMatchObject({ ok: false, code: 'invalid' });
+            }
+            expect(get).toHaveBeenCalledTimes(3);
+            get.mockResolvedValueOnce({ paging: { page: 2, page_size: 50, total: 0 }, list: null });
+            await expect(service.request('studioAlbums', { id: '32' })).rejects.toThrow('Invalid Fanjiao studio album pagination');
+        } finally { service.dispose(); }
+    });
+});
+
 describe('Fanjiao service status and failure classification', () => {
     it('reports an unconfigured source and keeps configuration distinct from network failure', async () => {
         const service = createFanjiaoService({ mediaUrl });

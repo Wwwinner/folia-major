@@ -91,6 +91,8 @@ export const toFoliumCollection = (collection: OmniCollection, catalogId?: Media
         trackCount: album ? countOrNull(collection.trackCount) : null,
         albumCount: album ? null : countOrNull(collection.albumCount),
         publishedAt: album ? countOrNull(collection.publishedAt) : null,
+        publisher: album ? (textOrNull(collection.publisher)?.trim() ?? null) : null,
+        publisherId: album ? (textOrNull(collection.publisherId)?.trim() ?? null) : null,
         ref: collectionRefFor(collection),
     });
 };

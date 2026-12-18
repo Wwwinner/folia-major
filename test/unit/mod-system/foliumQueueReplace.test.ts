@@ -72,7 +72,7 @@ const goneDto = (): FoliumSong => ({ id: 'gone', title: 'gone', artist: '', albu
 const appActions = (): FoliumAppActions => ({
     play: vi.fn(), pause: vi.fn(), toggle: vi.fn(), seek: vi.fn(), seekToLyricTime: vi.fn(),
     next: vi.fn(), previous: vi.fn(), playSong: vi.fn(), playQueueSong: vi.fn(), enqueue: vi.fn(),
-    navigateToPlayer: vi.fn(), navigateToHome: vi.fn(),
+    navigateToPlayer: vi.fn(), navigateToHome: vi.fn(), navigateToCollection: vi.fn(),
     navigateBackFromPlayer: vi.fn(), navigateBackFromLattice: vi.fn(), backCollection: vi.fn(), closeSearchView: vi.fn(),
     shuffleQueue: vi.fn(), toggleLike: vi.fn(), openVolume: vi.fn(),
     isLiked: false, controlsDisabled: false, isLyricsLoading: false,

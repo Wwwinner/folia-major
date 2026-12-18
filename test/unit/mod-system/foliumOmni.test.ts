@@ -60,11 +60,13 @@ import { resolveFoliumSongRef, toFoliumSong } from '@/mods/folium/dto';
 import { addFoliumEventHandler, removeFoliumEventHandlers } from '@/mods/folium/events';
 import '@/mods/folium/experimental';
 import { omniProvidersRegistry } from '@/mods/folium/registries/omniProviders';
+import { toHostCollection, toSourceCollection } from '@/mods/folium/registries/sourceDtos';
 import { createFoliumPlatformService } from '@/mods/folium/platformRaw';
 import { createFoliumRequestGate, resetFoliumRequestQuotasForTest } from '@/mods/folium/omni/requestQuota';
 import { registerFoliumOmniSource } from '@/mods/folium/omni/service';
 import { installFoliumHostAccount } from '@/mods/runtime/hostAccount';
 import { FOLIUM_HOST_OMNI_SOURCE, installFoliumHostOmni } from '@/mods/runtime/omni/hostOmni';
+import { toFoliumCollection } from '@/mods/runtime/omni/omniDto';
 import { clearFoliumResolvedSongsForTest, readFoliumResolvedSong } from '@/mods/runtime/omni/omniResolveCache';
 import { clientApiOptions } from './clientApiOptions';
 import { answerKugouRequests } from '../helpers/kugouSource';
@@ -985,16 +987,48 @@ describe('folium.omni.getLyrics', () => {
 });
 
 describe('folium.omni albums and artists', () => {
-    const CONTRACT_KEYS = ['albumCount', 'artist', 'coverUrl', 'description', 'id', 'kind', 'name', 'publishedAt', 'ref', 'source', 'trackCount'];
+    const CONTRACT_KEYS = ['albumCount', 'artist', 'coverUrl', 'description', 'id', 'kind', 'name', 'publishedAt', 'publisher', 'publisherId', 'ref', 'source', 'trackCount'];
+
+    it.each([1, 2] as const)('keeps every collection result on the Folium %i contract', async folium => {
+        const api = createFoliumClientApi({ ...mod(), folium }, clientApiOptions('main')).omni;
+        const work = { id: '5', type: 'album', name: 'Album', publisher: 'Studio', publisherId: '7' } as const;
+        vi.spyOn(demoBackend, 'getAlbumDetail').mockResolvedValue(work);
+        vi.spyOn(demoBackend, 'getArtistAlbums').mockResolvedValue({ items: [work], hasMore: false });
+        const song = dtoOf(hostSong({ id: 21, artists: [{ id: 7, name: 'Studio' }] }));
+        const album = await api.getAlbum(song);
+        const artists = await api.getArtists(song);
+        const detail = await api.resolveCollection(album!);
+        const page = await api.getArtistAlbums(artists[0]);
+        const keys = folium === 2 ? CONTRACT_KEYS : CONTRACT_KEYS.filter(key => key !== 'publisher' && key !== 'publisherId');
+        for (const dto of [album!, artists[0], detail!, page.items[0]]) {
+            expect(Object.keys(dto).sort()).toEqual(keys);
+            expect(Object.isFrozen(dto)).toBe(true);
+        }
+        expect(Object.isFrozen(page)).toBe(true);
+        expect(Object.isFrozen(page.items)).toBe(true);
+        if (folium === 2) {
+            expect(detail).toMatchObject({ publisher: 'Studio', publisherId: '7' });
+            expect(page.items[0]).toMatchObject({ publisher: 'Studio', publisherId: '7' });
+        }
+    });
+
+    it('round-trips publisher ids and exposes a normalized publisher id only on album DTOs', () => {
+        const album = toHostCollection('folium.mod-a.studios', { id: '7', type: 'album', name: 'Work', publisherId: ' 42 ' });
+        expect(album.publisherId).toBe(' 42 ');
+        expect(toSourceCollection(album).publisherId).toBe(' 42 ');
+        expect(toFoliumCollection(album)?.publisherId).toBe('42');
+        expect(toFoliumCollection({ ...album, publisherId: ' ' })?.publisherId).toBeNull();
+        expect(toFoliumCollection({ ...album, type: 'artist' })?.publisherId).toBeNull();
+    });
 
     it('reads a song\'s album and artists off the song where its source needs no lookup', async () => {
         const getAlbum = vi.spyOn(demoBackend, 'getAlbumDetail');
         const song = dtoOf(hostSong({ id: 21, artists: [{ id: 7, name: 'Artist' }, { id: 8, name: 'Guest' }] }));
-        const api = omniOf();
+        const api = createFoliumClientApi({ ...mod(), folium: 2 }, clientApiOptions('main')).omni;
         const album = await api.getAlbum(song);
         expect(album).toEqual({
             kind: 'album', source: PLATFORM, id: '5', name: 'Album', artist: '', coverUrl: 'https://img.example/cover.jpg',
-            description: null, trackCount: null, albumCount: null, publishedAt: null, ref: expect.stringMatching(/^collection-/),
+            description: null, trackCount: null, albumCount: null, publishedAt: null, publisher: null, publisherId: null, ref: expect.stringMatching(/^collection-/),
         });
         const artists = await api.getArtists(song);
         expect(artists.map((artist) => [artist.kind, artist.id, artist.name, artist.coverUrl])).toEqual([['artist', '7', 'Artist', null], ['artist', '8', 'Guest', null]]);
@@ -1016,20 +1050,20 @@ describe('folium.omni albums and artists', () => {
 
     it('resolves an album or an artist by its key, and none where the source has none or answers it nameless', async () => {
         vi.spyOn(demoBackend, 'getAlbumDetail')
-            .mockResolvedValueOnce({ id: '31', type: 'album', name: 'Found', trackCount: 9, publishedAt: 1_600_000_000_000, description: 'About', creator: { id: '1', nickname: 'Maker' } })
+            .mockResolvedValueOnce({ id: '31', type: 'album', name: 'Found', trackCount: 9, publishedAt: 1_600_000_000_000, publisher: '  Studio  ', description: 'About', creator: { id: '1', nickname: 'Maker' } })
             .mockResolvedValueOnce(null);
         vi.spyOn(demoBackend, 'getArtistDetail')
             .mockResolvedValueOnce({ id: '7', type: 'artist', name: 'Artist', coverUrl: 'https://img.example/p.jpg', albumCount: 3, description: 'Bio', data: { musicSize: 50 } })
             .mockResolvedValueOnce({ id: '8', type: 'artist', name: '  ' })
             .mockResolvedValueOnce(null);
-        const api = omniOf();
+        const api = createFoliumClientApi({ ...mod(), folium: 2 }, clientApiOptions('main')).omni;
         const album = (await api.resolveCollection({ source: PLATFORM, kind: 'album', id: '31' }))!;
         expect(Object.keys(album).sort()).toEqual(CONTRACT_KEYS);
-        expect(album).toMatchObject({ kind: 'album', id: '31', name: 'Found', trackCount: 9, publishedAt: 1_600_000_000_000, description: 'About', albumCount: null });
+        expect(album).toMatchObject({ kind: 'album', id: '31', name: 'Found', trackCount: 9, publishedAt: 1_600_000_000_000, publisher: 'Studio', description: 'About', albumCount: null });
         await expect(api.resolveCollection({ source: PLATFORM, kind: 'album', id: '32' })).resolves.toBeNull();
         const artist = (await api.resolveCollection({ source: PLATFORM, kind: 'artist', id: '7' }))!;
         expect(Object.keys(artist).sort()).toEqual(CONTRACT_KEYS);
-        expect(artist).toMatchObject({ kind: 'artist', id: '7', name: 'Artist', artist: '', albumCount: 3, trackCount: null, coverUrl: 'https://img.example/p.jpg' });
+        expect(artist).toMatchObject({ kind: 'artist', id: '7', name: 'Artist', artist: '', albumCount: 3, trackCount: null, publisher: null, coverUrl: 'https://img.example/p.jpg' });
         expect(JSON.stringify(artist)).not.toMatch(/musicSize|providerData|creator/);
         await expect(api.resolveCollection({ source: PLATFORM, kind: 'artist', id: '8' })).resolves.toBeNull();
         await expect(api.resolveCollection({ source: PLATFORM, kind: 'artist', id: '9' })).resolves.toBeNull();

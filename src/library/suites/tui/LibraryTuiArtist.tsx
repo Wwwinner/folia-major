@@ -239,43 +239,45 @@ const LibraryTuiArtist: React.FC<LibraryArtistSurfaceProps> = ({
                 <div className="px-4 py-6 text-[13px] opacity-50" data-tui-empty>{statusText}</div>
             ) : (
                 <>
-                    {paneTitle('songs', t('libraryTui.artistSongsPane'), songs.length)}
-                    <div className={`grid shrink-0 ${LIBRARY_TUI_ARTIST_SONG_COLUMNS} gap-x-3 px-4 py-0.5 text-[11px] uppercase tracking-wider opacity-35`}>
-                        <span />
-                        <span>{t('libraryTui.columnIndex')}</span>
-                        <span>{t('libraryTui.columnTitle')}</span>
-                        <span>{t('libraryTui.columnArtist')}</span>
-                        <span>{t('libraryTui.columnAlbum')}</span>
-                        <span>{t('libraryTui.columnTime')}</span>
-                        <span />
-                    </div>
-                    <div role="listbox" aria-label={t('libraryTui.artistSongsPane')} className="shrink-0" data-tui-artist-songs>
-                        {songs.length === 0 ? (
-                            <div className="px-4 py-2 text-[13px] opacity-50">{t('home.loadingLibrary')}</div>
-                        ) : songs.map((song, row) => {
-                            const albumLink = canOpenAlbum ? resolveTrackAlbumLink(song, canResolveSongCatalogRef) : null;
-                            return (
-                                <LibraryTuiArtistSongRow
-                                    key={songKeys[row]}
-                                    song={song}
-                                    index={row}
-                                    entryKey={songKeys[row]}
-                                    isFocused={row === focus.songRow}
-                                    accentBackground={focus.pane === 'songs' ? accentBackground : dimBackground}
-                                    accentColor={accentColor}
-                                    enqueueLabel={t('libraryTui.enqueue')}
-                                    unavailableLabel={t('status.songUnavailableTag')}
-                                    videoLabel={t('status.songVideoTag')}
-                                    artistLinks={resolveTrackArtistLinks(song, canResolveSongCatalogRef)}
-                                    onOpenArtist={canOpenArtist ? link => openSongArtist(row, link) : undefined}
-                                    onOpenAlbum={albumLink ? () => openSongAlbum(row, song) : undefined}
-                                    onFocus={() => focus.focusRow('songs', row)}
-                                    onPlay={() => playSongAt(row)}
-                                    onEnqueue={canEnqueue ? () => enqueueSongAt(row) : undefined}
-                                />
-                            );
-                        })}
-                    </div>
+                    {songs.length > 0 && (
+                        <>
+                            {paneTitle('songs', t('libraryTui.artistSongsPane'), songs.length)}
+                            <div className={`grid shrink-0 ${LIBRARY_TUI_ARTIST_SONG_COLUMNS} gap-x-3 px-4 py-0.5 text-[11px] uppercase tracking-wider opacity-35`}>
+                                <span />
+                                <span>{t('libraryTui.columnIndex')}</span>
+                                <span>{t('libraryTui.columnTitle')}</span>
+                                <span>{t('libraryTui.columnArtist')}</span>
+                                <span>{t('libraryTui.columnAlbum')}</span>
+                                <span>{t('libraryTui.columnTime')}</span>
+                                <span />
+                            </div>
+                            <div role="listbox" aria-label={t('libraryTui.artistSongsPane')} className="shrink-0" data-tui-artist-songs>
+                                {songs.map((song, row) => {
+                                    const albumLink = canOpenAlbum ? resolveTrackAlbumLink(song, canResolveSongCatalogRef) : null;
+                                    return (
+                                        <LibraryTuiArtistSongRow
+                                            key={songKeys[row]}
+                                            song={song}
+                                            index={row}
+                                            entryKey={songKeys[row]}
+                                            isFocused={row === focus.songRow}
+                                            accentBackground={focus.pane === 'songs' ? accentBackground : dimBackground}
+                                            accentColor={accentColor}
+                                            enqueueLabel={t('libraryTui.enqueue')}
+                                            unavailableLabel={t('status.songUnavailableTag')}
+                                            videoLabel={t('status.songVideoTag')}
+                                            artistLinks={resolveTrackArtistLinks(song, canResolveSongCatalogRef)}
+                                            onOpenArtist={canOpenArtist ? link => openSongArtist(row, link) : undefined}
+                                            onOpenAlbum={albumLink ? () => openSongAlbum(row, song) : undefined}
+                                            onFocus={() => focus.focusRow('songs', row)}
+                                            onPlay={() => playSongAt(row)}
+                                            onEnqueue={canEnqueue ? () => enqueueSongAt(row) : undefined}
+                                        />
+                                    );
+                                })}
+                            </div>
+                        </>
+                    )}
                     {paneTitle('albums', t('libraryTui.artistAlbumsPane'), albums.length)}
                     <div className={`grid shrink-0 ${LIBRARY_TUI_ARTIST_ALBUM_COLUMNS} gap-x-3 px-4 py-0.5 text-[11px] uppercase tracking-wider opacity-35`}>
                         <span />

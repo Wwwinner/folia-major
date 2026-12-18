@@ -16,7 +16,8 @@ export type LibraryTuiArtistPane = 'songs' | 'albums';
 
 export const useLibraryTuiArtistFocus = (sessionKey: string, songKeys: readonly string[], albumKeys: readonly string[]) => {
     const [initialKey] = useState(() => getLibraryBrowseSession(sessionKey).focusedEntryKey);
-    const [pane, setPane] = useState<LibraryTuiArtistPane>(() => artistEntryPane(initialKey) ?? 'songs');
+    const [selectedPane, setPane] = useState<LibraryTuiArtistPane>(() => artistEntryPane(initialKey) ?? 'songs');
+    const pane = songKeys.length > 0 ? selectedPane : 'albums';
     const [songKey, setSongKey] = useState<string | null>(() => (artistEntryPane(initialKey) === 'songs' ? initialKey : null));
     const [albumKey, setAlbumKey] = useState<string | null>(() => (artistEntryPane(initialKey) === 'albums' ? initialKey : null));
 

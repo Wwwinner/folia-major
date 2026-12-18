@@ -1,7 +1,7 @@
 import type { FoliumClientApi, FoliumSourceCollection, FoliumSourceDef, FoliumSourceExternalPlayback, FoliumSourceNamedRef, FoliumSourceSong } from '@folia/folium';
 import type {
     FanjiaoAlbum, FanjiaoEpisode, FanjiaoRecommendation, FanjiaoRequest, FanjiaoRpcResponse,
-    FanjiaoResponses,
+    FanjiaoResponses, FanjiaoStudio,
 } from '../contracts';
 import { albumMetaOf, type FanjiaoHistory } from './history';
 import { createFanjiaoTimeline, historySongOf, type FanjiaoTimelineHandlers } from './historyTimeline';
@@ -43,10 +43,19 @@ const collectionOf = (album: FanjiaoAlbum): FoliumSourceCollection => ({
     coverVariants: album.coverVariants,
     description: album.description,
     publisher: album.publisher,
+    ...(album.publisherId ? { publisherId: album.publisherId } : {}),
     artists: authors(album.author),
     playCount: album.playCount,
 });
 
+const studioCollectionOf = (studio: FanjiaoStudio): FoliumSourceCollection => ({
+    id: studio.id,
+    type: 'artist',
+    name: studio.name,
+    coverUrl: studio.coverUrl,
+    description: studio.description,
+    albumCount: studio.albumCount,
+});
 
 const recommendationCollectionOf = (item: FanjiaoRecommendation): FoliumSourceCollection => (
     'kind' in item ? {
@@ -102,6 +111,7 @@ export function createFanjiaoSource(
             },
             'songs@1': { getSong: async id => songOf(await request('episode', { id })) },
             'catalog@1': {
+                canResolveSongCatalogRefs: () => false,
                 async getAlbumDetail(id) {
                     const album = await request('album', { id });
                     void history.upsertAlbumMeta(albumMetaOf(album));
@@ -111,6 +121,14 @@ export function createFanjiaoSource(
                     const episodes = await request('episodes', { id });
                     const items = episodes.slice(offset, offset + limit).map(songOf);
                     return { items, total: episodes.length, hasMore: offset + items.length < episodes.length };
+                },
+                async getArtistDetail(id) {
+                    const studio = await request('studio', { id });
+                    return studio ? studioCollectionOf(studio) : null;
+                },
+                async getArtistAlbums(id, limit, offset) {
+                    const page = await request('studioAlbums', { id, limit, offset });
+                    return { ...page, items: page.items.map(collectionOf) };
                 },
                 async getPlaylistAlbums(id, limit, offset) {
                     const page = await request('playlistAlbums', { id, limit, offset });

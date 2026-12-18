@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
-import { albumDto, episodeDto, hasEpisodeMediaAuthorization } from '../../../sources/fanjiao/main/catalog';
+import { albumDto, episodeDto, hasEpisodeMediaAuthorization, studioDto } from '../../../sources/fanjiao/main/catalog';
 import { createFanjiaoClient, signFanjiaoGet, type FanjiaoClient, type FanjiaoFetch } from '../../../sources/fanjiao/main/client';
 import { featuredPlaylists, fetchPlaylistAlbums } from '../../../sources/fanjiao/main/playlists';
+import { fetchStudioAlbums } from '../../../sources/fanjiao/main/studios';
 import {
     fetchRecommendedCollections, recommendationAlbums, recommendationLimit,
 } from '../../../sources/fanjiao/main/recommendations';
@@ -33,6 +34,28 @@ const majorPage = (pageNumber: number, total: number, albums: unknown[]) => ({
 });
 
 describe('Fanjiao catalog DTOs', () => {
+    it('skips a damaged studio page and advances past the first usable album', async () => {
+        const get = vi.fn<FanjiaoClient['get']>(async (_path, { page }) => ({
+            paging: { page, page_size: 50, total: 52 },
+            list: page === 1 ? Array.from({ length: 50 }, () => ({ album_id: 0 })) : [album, { ...album, album_id: 8 }],
+        }));
+        await expect(fetchStudioAlbums({ get }, '32', 50, 0)).resolves.toMatchObject({
+            items: [{ id: '7' }], nextOffset: 51, hasMore: true, total: 52,
+        });
+        expect(get).toHaveBeenCalledTimes(2);
+        await expect(fetchStudioAlbums({ get }, '32', 50, 51)).resolves.toMatchObject({
+            items: [{ id: '8' }], nextOffset: 52, hasMore: false,
+        });
+    });
+
+    it('bounds consecutive empty upstream pages', async () => {
+        const get = vi.fn<FanjiaoClient['get']>(async (_path, { page }) => ({
+            paging: { page, page_size: 50, total: 500 }, list: [],
+        }));
+        await expect(fetchStudioAlbums({ get }, '32', 50, 0)).resolves.toMatchObject({ items: [], nextOffset: 250 });
+        expect(get).toHaveBeenCalledTimes(5);
+    });
+
     it('keeps the display fields, a real zero play count and no authorization', () => {
         const dto = albumDto(album);
         expect(dto).toEqual({ id: '7', name: 'Drama', coverUrl: 'https://example.com/square.png',
@@ -59,6 +82,35 @@ describe('Fanjiao catalog DTOs', () => {
     it('rejects malformed album and episode ids', () => {
         expect(() => albumDto({ album_id: '../private' })).toThrow('Invalid Fanjiao media ID');
         expect(() => episodeDto({ audio_id: 0, album_id: 2 })).toThrow('Invalid Fanjiao media ID');
+    });
+
+    it('keeps a valid publisher id and omits invalid ids', () => {
+        expect(albumDto({ ...album, up_id: 32 }).publisherId).toBe('32');
+        expect(albumDto({ ...album, up_id: '42' }).publisherId).toBe('42');
+        for (const up_id of [undefined, null, 0, -1, 1.5, '../studio']) {
+            expect(albumDto({ ...album, up_id })).not.toHaveProperty('publisherId');
+        }
+    });
+
+    it.each([
+        ['http://static.rela.me/a.png', 'https://static.rela.me/a.png'],
+        ['http://fanjiao.co/a.png', 'https://fanjiao.co/a.png'],
+        ['http://img.fanjiao.cn/a.png', 'https://img.fanjiao.cn/a.png'],
+        ['https://example.com/a.png', 'https://example.com/a.png'],
+        ['http://notrela.me/a.png', ''],
+        ['http://rela.me.example.com/a.png', ''],
+        ['http://user:secret@static.rela.me/a.png', ''],
+        ['https://user@static.rela.me/a.png', ''],
+        ['file:///a.png', ''],
+    ])('normalizes studio avatar %s', (avatar, coverUrl) => {
+        expect(studioDto({ up_id: 32, name: ' Studio ', avatar, description: 'Bio', up_album_total: 0 })).toEqual({
+            id: '32', name: 'Studio', coverUrl, description: 'Bio', albumCount: 0,
+        });
+    });
+
+    it('answers null for studio details missing identity or a name', () => {
+        expect(studioDto({ name: 'Studio' })).toBeNull();
+        expect(studioDto({ up_id: 32, name: '  ' })).toBeNull();
     });
 
     it('preserves the main-episode marker and album fallbacks', () => {
