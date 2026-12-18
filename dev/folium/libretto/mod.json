@@ -1,0 +1,13 @@
+{
+    "folium": 2,
+    "id": "libretto",
+    "name": "台本",
+    "version": "1.7.0",
+    "author": "Folia",
+    "description": "提供「台本」防剧透歌词动画与「台本浮签」广播剧桌面歌词。",
+    "main": "main.cjs",
+    "client": "client.mjs",
+    "locales": "locales",
+    "assets": "assets",
+    "permissions": ["playback.read", "playback.control", "filesystem.data", "visualizer.mode", "stageLayers"]
+}
