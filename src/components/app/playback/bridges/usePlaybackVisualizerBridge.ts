@@ -3,7 +3,7 @@ import type { MutableRefObject } from 'react';
 import type { MotionValue } from 'framer-motion';
 import { findLatestActiveLineIndex } from '../../../../utils/appPlaybackHelpers';
 import { PlayerState } from '../../../../types';
-import type { AudioBands, LyricData, StageLyricsSession } from '../../../../types';
+import type { LyricData, StageLyricsSession } from '../../../../types';
 import { setCurrentLineIndex, setHandoffLineIndex, setPlayerState } from '../../../../stores/usePlaybackStore';
 import { selectDisplayLyrics, usePlaybackStore } from '../../../../stores/usePlaybackStore';
 import {
@@ -21,7 +21,7 @@ import { useBeatFxTrack } from '../../../../hooks/useBeatFxTrack';
 import { readIncomingLyricClock } from './incomingLyricClock';
 import { isBackgroundLyricHeld, setHeldLyricTime, useBackgroundLyricHoldStore } from '../../backgroundThrottling/backgroundLyricHoldStore';
 import { getHifiPosition } from '../../../../services/hifi/hifiPlayback';
-import { getExternalPosition, isExternalPlaybackSounding } from '../../../../services/onlineMusic/externalPlayback';
+import { getExternalPosition, isExternalPlaybackSounding, readExternalFrequencyData } from '../../../../services/onlineMusic/externalPlayback';
 
 // src/components/app/playback/bridges/usePlaybackVisualizerBridge.ts
 
@@ -31,6 +31,55 @@ import { getExternalPosition, isExternalPlaybackSounding } from '../../../../ser
  * where frames stop.
  */
 const HELD_TICK_MS = 250;
+const EXTERNAL_SPECTRUM_BINS = 1024;
+const EMPTY_SPECTRUM = new Uint8Array(0);
+const externalSpectrumA = new Uint8Array(EXTERNAL_SPECTRUM_BINS);
+const externalSpectrumB = new Uint8Array(EXTERNAL_SPECTRUM_BINS);
+
+function publishSpectrumBands(dataArray: Uint8Array<ArrayBuffer>) {
+    audioBands.spectrum.set(dataArray);
+
+    const getEnergy = (minHz: number, maxHz: number): number => {
+        const start = Math.floor(minHz / 21.5);
+        const end = Math.min(dataArray.length - 1, Math.floor(maxHz / 21.5));
+        let sum = 0;
+        for (let index = start; index <= end; index += 1) {
+            sum += dataArray[index];
+        }
+        const count = end - start + 1;
+        return count > 0 ? sum / count : 0;
+    };
+
+    const bass = getEnergy(20, 150);
+    const lowMid = getEnergy(150, 400);
+    const mid = getEnergy(400, 1200);
+    const vocal = getEnergy(1000, 3500);
+    const treble = getEnergy(3500, 12000);
+
+    const process = (value: number, boost = 2) => {
+        const normalized = value / 255;
+        return Math.pow(normalized, boost) * 255;
+    };
+
+    audioPower.set(process((bass + lowMid) / 2, 3));
+    audioBands.bass.set(process(bass, 1.8));
+    audioBands.lowMid.set(process(lowMid, 2));
+    audioBands.mid.set(process(mid, 2));
+    audioBands.vocal.set(process(vocal, 1.5));
+    audioBands.treble.set(process(treble, 2));
+}
+
+function publishIdleBands() {
+    const time = Date.now() / 2000;
+    const breath = (Math.sin(time) + 1) * 20;
+    audioPower.set(breath);
+    audioBands.bass.set(breath);
+    audioBands.lowMid.set(breath);
+    audioBands.mid.set(breath);
+    audioBands.vocal.set(breath);
+    audioBands.treble.set(breath);
+    audioBands.spectrum.set(EMPTY_SPECTRUM);
+}
 
 type UsePlaybackVisualizerBridgeParams = {
 
@@ -103,7 +152,6 @@ export function usePlaybackVisualizerBridge({
     // A provider's own player sounds it on the external route, with its own extrapolated clock.
     // Only once the app has shown the song: before that the old song still owns the lyric clock.
     const isExternalRouteActive = usePlaybackStore(state => state.playbackRoute) === 'external';
-    const isExternalActive = isExternalRouteActive && isExternalPlaybackSounding();
     // The lyrics on screen, matching the deck getDisplayElement points at.
     const lyrics = usePlaybackStore(selectDisplayLyrics);
     // The live lyrics, which during a blend are the incoming track's (null until they load).
@@ -245,8 +293,9 @@ export function usePlaybackVisualizerBridge({
         // Normally the active deck; the outgoing one for as long as a blend holds the picture on
         // the track it is finishing, so that clock and picture never describe different songs.
         const audioElement = getDisplayElement?.() ?? audioRef.current;
+        const isExternalLive = isExternalRouteActive && isExternalPlaybackSounding();
         // Never on the HiFi route, so the spectrum keeps the idle breath there: there is no analyser on mpv's output.
-        const isActuallyPlaying = !isHifiActive && !isExternalActive && Boolean(audioElement && !audioElement.paused && !audioElement.ended);
+        const isActuallyPlaying = !isHifiActive && !isExternalLive && Boolean(audioElement && !audioElement.paused && !audioElement.ended);
         // Mid-handover a deck can be loading while the other one is still sounding. The analyser
         // is downstream of both, so it has real signal: dropping to the idle breath here would put
         // a visible stutter at exactly the moment meant to be seamless.
@@ -258,52 +307,20 @@ export function usePlaybackVisualizerBridge({
             const bufferLength = analyserRef.current.frequencyBinCount;
             const dataArray = new Uint8Array(bufferLength);
             analyserRef.current.getByteFrequencyData(dataArray);
-            audioBands.spectrum?.set(dataArray);
-
-            const getEnergy = (minHz: number, maxHz: number): number => {
-                const start = Math.floor(minHz / 21.5);
-                const end = Math.floor(maxHz / 21.5);
-                let sum = 0;
-                for (let index = start; index <= end; index += 1) {
-                    sum += dataArray[index];
-                }
-                const count = end - start + 1;
-                return count > 0 ? sum / count : 0;
-            };
-
-            const bass = getEnergy(20, 150);
-            const lowMid = getEnergy(150, 400);
-            const mid = getEnergy(400, 1200);
-            const vocal = getEnergy(1000, 3500);
-            const treble = getEnergy(3500, 12000);
-
-            const process = (value: number, boost = 2) => {
-                const normalized = value / 255;
-                return Math.pow(normalized, boost) * 255;
-            };
-
-            audioPower.set(process((bass + lowMid) / 2, 3));
-            audioBands.bass.set(process(bass, 1.8));
-            audioBands.lowMid.set(process(lowMid, 2));
-            audioBands.mid.set(process(mid, 2));
-            audioBands.vocal.set(process(vocal, 1.5));
-            audioBands.treble.set(process(treble, 2));
+            publishSpectrumBands(dataArray);
+        } else if (isExternalLive) {
+            // MotionValue subscribers need a new reference, and the published frame must stay intact while reading.
+            const dataArray = audioBands.spectrum.get() === externalSpectrumA ? externalSpectrumB : externalSpectrumA;
+            if (readExternalFrequencyData(dataArray)) publishSpectrumBands(dataArray);
+            else publishIdleBands();
         } else {
-            const time = Date.now() / 2000;
-            const breath = (Math.sin(time) + 1) * 20;
-            audioPower.set(breath);
-            audioBands.bass.set(breath);
-            audioBands.lowMid.set(breath);
-            audioBands.mid.set(breath);
-            audioBands.vocal.set(breath);
-            audioBands.treble.set(breath);
-            audioBands.spectrum?.set(new Uint8Array(0));
+            publishIdleBands();
         }
 
         if (isExternalRouteActive) {
             // A frame can retain the outgoing render while the companion already owns a new clock.
             // Freeze until announcement and the lyrics render agree, rather than rewinding the old song.
-            if (!isExternalPlaybackSounding() || lyrics !== selectDisplayLyrics(usePlaybackStore.getState())) return;
+            if (!isExternalLive || lyrics !== selectDisplayLyrics(usePlaybackStore.getState())) return;
             // As with mpv: every frame, paused or not (the player's clock stands still while it is
             // paused, and a seek moves it). The end is the player's own report, not this clock.
             const time = getExternalPosition();
@@ -418,8 +435,6 @@ export function usePlaybackVisualizerBridge({
     }, [
         activePlaybackContext,
         analyserRef,
-        audioBands,
-        audioPower,
         audioRef,
         currentTime,
         duration,
@@ -444,7 +459,6 @@ export function usePlaybackVisualizerBridge({
         isTransitionAudible,
         getDisplayElement,
         isHifiActive,
-        isExternalActive,
         isExternalRouteActive,
     ]);
 

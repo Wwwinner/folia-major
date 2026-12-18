@@ -121,6 +121,11 @@ export const FORMAL_MODELS = [
         invariants: '调谐小角色的姿势：离地高度一帧最多变 2、蹲坐一帧最多变一级，坐着手放下，跳起不超过 0.45 s；有节拍表时点头落在节拍表时钟的拍头上；平缓主题不跳不挥手；没信号时不停步、不因响度坐着；停步不超过 12 s 且脚在着地帧；坐下、站起之间至少 1.3 s（拖进度除外）；歌一句接一句地唱着时最终站在地上、不停步',
     },
     {
+        module: 'sources/fanjiao/client/player.ts',
+        model: 'test/formal/fanjiaoPlayerAudioGraph.model.test.ts',
+        invariants: '首次起播取消、切走和释放后不保留媒体令牌、音频图或频谱，迟到的响应不能重新起播，音频图恢复超时后退出等待',
+    },
+    {
         module: 'sources/fanjiao/client/index.ts',
         model: 'test/formal/fanjiaoResume.model.test.ts',
         invariants: '连续续播只允许最新请求进入宿主、起播串行，用户切歌取消加载；beforePlay 期间编辑不恢复旧断点，删除不复活',

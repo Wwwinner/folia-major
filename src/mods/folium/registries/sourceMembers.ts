@@ -105,6 +105,7 @@ export const FOLIUM_SOURCE_MEMBER_DESTINATIONS = Object.freeze({
         setRepeatOne: 'playback.external@1.setRepeatOne',
         getStatus: 'playback.external@1.getStatus',
         isStatusForSong: 'playback.external@1.isStatusForSong',
+        readFrequencyData: 'playback.external@1.readFrequencyData',
         mount: 'playback.surface@1.mount',
     } satisfies Destinations<OnlineExternalPlaybackProvider>,
     OnlinePlaybackReportProvider: {

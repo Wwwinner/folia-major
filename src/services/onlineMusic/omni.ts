@@ -1407,6 +1407,10 @@ export const omni = {
         return getOnlineMusicProviderForSong(song)?.externalPlayback?.isStatusForSong(song, status) === true;
     },
 
+    readExternalPlaybackFrequencyData(song: SongResult, target: Uint8Array): boolean {
+        return getOnlineMusicProviderForSong(song)?.externalPlayback?.readFrequencyData?.(target, song) === true;
+    },
+
     // The quality levels a provider tells apart, lowest first (`OnlinePlaybackProvider.audioQualityLevels`;
     // standard, high, lossless and hires without it): the ones the quality option shows for it.
     // Read anew on every call: a provider's list may change with its account.

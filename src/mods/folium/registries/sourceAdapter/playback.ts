@@ -214,6 +214,7 @@ export const buildExternal = (kit: SourceAdapterKit, external: FoliumSourceExter
     const setVolume = external.setVolume?.bind(external);
     const setRepeatOne = external.setRepeatOne?.bind(external);
     const isStatusForSong = external.isStatusForSong.bind(external);
+    const readFrequencyData = external.readFrequencyData?.bind(external);
     return {
         ...(canPlay ? { canPlay: kit.sync('canPlay', (song: SongResult) => canPlay(toSourceSong(song)), () => false) } : {}),
         ...(prepareNext ? {
@@ -248,6 +249,9 @@ export const buildExternal = (kit: SourceAdapterKit, external: FoliumSourceExter
         // The status is the host's to hand on: its shape is the contract's FoliumSourceExternalStatus.
         getStatus: async (song) => await kit.run('getStatus', () => external.getStatus(toSourceSong(song))) as Awaited<ReturnType<OnlineExternalPlaybackProvider['getStatus']>>,
         isStatusForSong: kit.sync('isStatusForSong', (song: SongResult, status: Parameters<FoliumSourceExternalPlayback['isStatusForSong']>[1]) => isStatusForSong(toSourceSong(song), status), () => false),
+        ...(readFrequencyData ? {
+            readFrequencyData: kit.sync('readFrequencyData', (target: Uint8Array) => Object.is(readFrequencyData(target), true), () => false),
+        } : {}),
         ...('mount' in external && typeof external.mount === 'function' ? { mount: buildMount(kit, external) } : {}),
     };
 };
@@ -325,6 +329,9 @@ export const dispatchExternal = (
         } : {}),
         getStatus: (song) => of(song).getStatus(song),
         isStatusForSong: (song, status) => of(song).isStatusForSong(song, status),
+        ...(external.readFrequencyData || surface.readFrequencyData ? {
+            readFrequencyData: (target: Uint8Array, song?: SongResult) => playerFor(song).readFrequencyData?.(target, song) === true,
+        } : {}),
         ...(surface.mount ? { mount: (container: HTMLElement, song: SongResult) => surface.mount?.(container, song) ?? (() => undefined) } : {}),
     };
 };

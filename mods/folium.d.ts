@@ -16,7 +16,7 @@
 // 里面的每个文件都算模组的内容），路径改成拷过去的位置。这个文件只给编辑器看，宿主不读它。
 
 /** The Folium version this host implements; mods read it at runtime as `folium.host.folium`. */
-export declare const FOLIUM_VERSION: { readonly major: 2; readonly minor: 4 };
+export declare const FOLIUM_VERSION: { readonly major: 2; readonly minor: 5 };
 
 /** `modid:name`, like a Forge ResourceLocation. The mod id part is added by the host. */
 export type FoliumId = string;
@@ -3639,6 +3639,8 @@ export interface FoliumSourceExternalPlayback {
     getStatus(song: FoliumSourceSong): Promise<FoliumSourceExternalStatus>;
     /** Whether the player's loaded track is `song`. Synchronous; asked twice a second. */
     isStatusForSong(song: FoliumSourceSong, status: FoliumSourceExternalStatus): boolean;
+    /** Fills `target` with the player's current 0..255 byte frequency spectrum (`fftSize = 2048` / 1024 bins) and returns true while live audio is sounding. Synchronous; asked every frame. */
+    readFrequencyData?(target: Uint8Array): boolean;
 }
 
 /**

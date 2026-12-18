@@ -65,16 +65,13 @@ export default function activate(folium: FoliumClientApi) {
         },
         run: () => playHistory(async () => latestResume(await history.list())),
     }) : undefined;
-    let showingFanjiao = false;
     const unsubscribe = folium.events.on('playback.songChanged', ({ song }) => {
         // The host also emits this for lyric and metadata updates to the displayed track.
         const nextKey = songKey(song);
         if (nextKey === lastSongKey) return;
         lastSongKey = nextKey;
         if (nextKey !== startingOwnPlay) ++playReqSeq;
-        const wasShowing = showingFanjiao;
-        showingFanjiao = song?.source === source.id;
-        if (wasShowing && !showingFanjiao) player.dispose();
+        if (song?.source !== source.id) player.dispose();
     });
     const page = typeof window === 'undefined' ? undefined : window;
     page?.addEventListener('pagehide', player.dispose);

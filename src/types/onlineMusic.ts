@@ -582,6 +582,8 @@ export interface OnlineExternalPlaybackProvider {
     getStatus(song: SongResult): Promise<ProviderExternalPlaybackStatus>;
     /** Whether the player's loaded track is `song` (the id in `status` may be a playback id). */
     isStatusForSong(song: SongResult, status: ProviderExternalPlaybackStatus): boolean;
+    /** Fills `target` with the player's current 0..255 byte frequency spectrum (`fftSize = 2048` / 1024 bins) and returns true while live audio is sounding. Synchronous; asked every frame. */
+    readFrequencyData?(target: Uint8Array, song?: SongResult): boolean;
     /**
      * A player that shows a picture on the player page (Folium 2 `playback.surface`): puts the picture of
      * `song` into `container`, a box the host keeps under the player page; answers what takes it out. Asked

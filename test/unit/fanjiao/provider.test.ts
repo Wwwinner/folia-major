@@ -36,13 +36,15 @@ vi.mock('@/mods/ipc', async importOriginal => ({
         return { ok: true, result: structuredClone(modStorage.get(address)) };
     },
 }));
+const loadSource = vi.hoisted(() => vi.fn());
+const destroyHls = vi.hoisted(() => vi.fn());
 vi.mock('hls.js', () => ({ default: class {
     static isSupported = () => true;
     static Events = { ERROR: 'error' };
     constructor(private readonly config: { startPosition: number }) {}
     on() {}
-    loadSource() {}
-    destroy() {}
+    loadSource = loadSource;
+    destroy = destroyHls;
     attachMedia(audio: { currentTime: number }) { audio.currentTime = this.config.startPosition; }
 } }));
 
@@ -56,6 +58,31 @@ class TestAudio extends EventTarget {
     pause() { this.paused = true; }
     removeAttribute() {}
     load() {}
+}
+
+class TestAudioContext extends EventTarget {
+    state: AudioContextState = 'suspended';
+    destination = {};
+    analyser = {
+        fftSize: 0,
+        smoothingTimeConstant: 0,
+        frequencyBinCount: 1024,
+        connect: vi.fn(),
+        disconnect: vi.fn(),
+        getByteFrequencyData: vi.fn((target: Uint8Array<ArrayBuffer>) => target.fill(192)),
+    };
+    createAnalyser = vi.fn(() => this.analyser);
+    createMediaElementSource = vi.fn(() => ({ connect: vi.fn(), disconnect: vi.fn() }));
+    close = vi.fn(() => Promise.resolve());
+    resume = vi.fn(() => {
+        this.setState('running');
+        return Promise.resolve();
+    });
+
+    setState(state: AudioContextState) {
+        this.state = state;
+        this.dispatchEvent(new Event('statechange'));
+    }
 }
 
 const activeTokens = new Set<string>();
@@ -270,6 +297,10 @@ describe('饭角经 Omni 的原生目录', () => {
 
     it('重开失败后仍可续播，重复播放指令和旧集字幕不打断时钟', async () => {
         vi.stubGlobal('Audio', TestAudio);
+        const original = new TestAudioContext();
+        const reopened = new TestAudioContext();
+        const contexts = [original, reopened];
+        vi.stubGlobal('AudioContext', function () { return contexts.shift(); });
         let resolve!: () => void;
         const promise = new Promise<void>(complete => { resolve = complete; });
         try {
@@ -282,7 +313,12 @@ describe('饭角经 Omni 的原生目录', () => {
             activeTokens.clear();
             failReopen = true;
             await expect(omni.resumeExternalPlayback(first)).rejects.toMatchObject({ code: 'network' });
+            expect(original.createMediaElementSource.mock.results[0].value.disconnect).toHaveBeenCalledOnce();
+            expect(original.analyser.disconnect).toHaveBeenCalledOnce();
+            expect(original.close).toHaveBeenCalledOnce();
             await omni.resumeExternalPlayback(first);
+            expect(reopened.createMediaElementSource).toHaveBeenCalledOnce();
+            expect(omni.readExternalPlaybackFrequencyData(first, new Uint8Array(1024))).toBe(true);
             expect(await omni.getExternalPlaybackStatus(first)).toMatchObject({ mediaId: first.id, isPlaying: true, positionMs: 12000 });
             await omni.resumeExternalPlayback(first);
             expect(await omni.getExternalPlaybackStatus(first)).toMatchObject({ mediaId: first.id, isPlaying: true, positionMs: 12000 });
@@ -304,6 +340,87 @@ describe('饭角经 Omni 的原生目录', () => {
         }
     });
 
+    it.each(['pause', 'songChanged'])('首次起播等待媒体时 %s 立即释放音频图，迟到的令牌只归还不加载', async action => {
+        const context = new TestAudioContext();
+        const contexts = [context, new TestAudioContext()];
+        vi.stubGlobal('Audio', TestAudio);
+        vi.stubGlobal('AudioContext', function () { return contexts.shift(); });
+        const previous = { id: 'other', title: 'Other', artist: '', album: '', source: 'other', ref: 'other' };
+        let release!: () => void;
+        nextAudio = new Promise<void>(resolve => { release = resolve; });
+        try {
+            emitFoliumEvent('playback.songChanged', { song: previous });
+            const albums = await omni.searchProviderCollections(provider, 'album', album.name, { limit: 1, offset: 0 });
+            const { items: [first] } = await omni.getCollectionTracks(albums.items[0], { limit: 1, offset: 0 });
+            const expected = issuance + 1;
+            loadSource.mockClear();
+            const starting = omni.playSongExternally(first, 12);
+            await vi.waitFor(() => expect(issuance).toBe(expected));
+            if (action === 'pause') await omni.pauseExternalPlayback(first);
+            if (action === 'songChanged') emitFoliumEvent('playback.songChanged', { song: { ...previous, id: 'next' } });
+            expect(context.close).toHaveBeenCalledOnce();
+            release();
+            await starting;
+            expect(activeTokens.has(`${first.id}-${expected}`)).toBe(false);
+            expect(loadSource).not.toHaveBeenCalled();
+            expect(context.createMediaElementSource).not.toHaveBeenCalled();
+            expect(context.close).toHaveBeenCalledOnce();
+            await omni.resumeExternalPlayback(first);
+            if (action === 'songChanged') {
+                expect(loadSource).not.toHaveBeenCalled();
+                return;
+            }
+            expect(loadSource).toHaveBeenCalledOnce();
+            expect(await omni.getExternalPlaybackStatus(first)).toMatchObject({
+                mediaId: first.id, isPlaying: true, positionMs: 12000,
+            });
+            expect(omni.readExternalPlaybackFrequencyData(first, new Uint8Array(1024))).toBe(true);
+        } finally {
+            release();
+            nextAudio = undefined;
+            emitFoliumEvent('playback.songChanged', { song: null });
+            vi.unstubAllGlobals();
+        }
+    });
+
+    it('末集自然结束后暂停释放媒体，再次播放从头重开同一集', async () => {
+        const audio = Object.assign(new TestAudio(), { ended: false, duration: 20 });
+        const audios = [audio, new TestAudio()];
+        const context = new TestAudioContext();
+        const contexts = [context, new TestAudioContext()];
+        vi.stubGlobal('Audio', function () { return audios.shift(); });
+        vi.stubGlobal('AudioContext', function () { return contexts.shift(); });
+        try {
+            const albums = await omni.searchProviderCollections(provider, 'album', album.name, { limit: 1, offset: 0 });
+            const { items: [first] } = await omni.getCollectionTracks(albums.items[0], { limit: 1, offset: 0 });
+            await omni.playSongExternally(first, 12);
+            emitFoliumEvent('playback.songChanged', { song: toFoliumSong(first) });
+            const token = `${first.id}-${issuance}`;
+            expect(activeTokens.has(token)).toBe(true);
+            destroyHls.mockClear();
+            audio.currentTime = audio.duration;
+            audio.paused = true;
+            audio.ended = true;
+            audio.dispatchEvent(new Event('ended'));
+            await omni.pauseExternalPlayback(first);
+            await omni.pauseExternalPlayback(first);
+            expect(context.close).toHaveBeenCalledOnce();
+            expect(context.analyser.disconnect).toHaveBeenCalledOnce();
+            expect(context.createMediaElementSource.mock.results[0].value.disconnect).toHaveBeenCalledOnce();
+            expect(destroyHls).toHaveBeenCalledOnce();
+            expect(activeTokens.has(token)).toBe(false);
+            expect(omni.readExternalPlaybackFrequencyData(first, new Uint8Array(1024))).toBe(false);
+            await omni.resumeExternalPlayback(first);
+            expect(await omni.getExternalPlaybackStatus(first)).toMatchObject({
+                mediaId: first.id, positionMs: 0, isPlaying: true,
+            });
+            expect(omni.readExternalPlaybackFrequencyData(first, new Uint8Array(1024))).toBe(true);
+        } finally {
+            emitFoliumEvent('playback.songChanged', { song: null });
+            vi.unstubAllGlobals();
+        }
+    });
+
     it('首播网络失败后，手动重播同一集从零开始', async () => {
         vi.stubGlobal('Audio', TestAudio);
         try {
@@ -320,6 +437,148 @@ describe('饭角经 Omni 的原生目录', () => {
         }
     });
 
+    it('经 Omni 读取播放中的频谱，切集时复用分析图，离开音源时释放', async () => {
+        const context = new TestAudioContext();
+        const { analyser, createAnalyser, createMediaElementSource, close } = context;
+        const firstSource = { connect: vi.fn(), disconnect: vi.fn() };
+        const secondSource = { connect: vi.fn(), disconnect: vi.fn() };
+        createMediaElementSource
+            .mockReturnValueOnce(firstSource)
+            .mockReturnValueOnce(secondSource);
+        vi.stubGlobal('Audio', TestAudio);
+        vi.stubGlobal('AudioContext', function () { return context; });
+        try {
+            const albums = await omni.searchProviderCollections(provider, 'album', '冬日花火', { limit: 20, offset: 0 });
+            const { items: [first, second] } = await omni.getCollectionTracks(albums.items[0], { limit: 2, offset: 0 });
+            await omni.playSongExternally(first);
+            emitFoliumEvent('playback.songChanged', { song: toFoliumSong(first) });
+
+            const target = new Uint8Array(1026).fill(255);
+            expect(omni.readExternalPlaybackFrequencyData(first, target)).toBe(true);
+            expect(target.slice(0, 1024)).toEqual(new Uint8Array(1024).fill(192));
+            expect(target.slice(1024)).toEqual(new Uint8Array(2));
+            expect(analyser.fftSize).toBe(2048);
+            expect(analyser.smoothingTimeConstant).toBe(0.6);
+            expect(firstSource.connect).toHaveBeenCalledWith(analyser);
+
+            await omni.pauseExternalPlayback(first);
+            expect(omni.readExternalPlaybackFrequencyData(first, target)).toBe(false);
+
+            await omni.playSongExternally(second);
+            emitFoliumEvent('playback.songChanged', { song: toFoliumSong(second) });
+            expect(firstSource.disconnect).toHaveBeenCalledOnce();
+            expect(secondSource.connect).toHaveBeenCalledWith(analyser);
+            expect(createAnalyser).toHaveBeenCalledOnce();
+            expect(createMediaElementSource).toHaveBeenCalledTimes(2);
+            expect(close).not.toHaveBeenCalled();
+            const shortTarget = new Uint8Array(2);
+            expect(omni.readExternalPlaybackFrequencyData(second, shortTarget)).toBe(true);
+            expect(shortTarget).toEqual(new Uint8Array(2).fill(192));
+
+            emitFoliumEvent('playback.songChanged', { song: null });
+            expect(secondSource.disconnect).toHaveBeenCalledOnce();
+            expect(analyser.disconnect).toHaveBeenCalledOnce();
+            expect(close).toHaveBeenCalledOnce();
+            expect(omni.readExternalPlaybackFrequencyData(second, target)).toBe(false);
+        } finally {
+            emitFoliumEvent('playback.songChanged', { song: null });
+            vi.unstubAllGlobals();
+        }
+    });
+
+    it.each(['rejects', 'pending'] as const)('启动时恢复音频上下文 %s，仍通过音频元素播放', async (resumeBehavior) => {
+        const context = new TestAudioContext();
+        const resumeError = new Error('Audio context could not resume');
+        if (resumeBehavior === 'rejects') context.resume.mockRejectedValue(resumeError);
+        if (resumeBehavior === 'pending') context.resume.mockReturnValue(new Promise<void>(() => {}));
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        vi.stubGlobal('Audio', TestAudio);
+        vi.stubGlobal('AudioContext', function () { return context; });
+        try {
+            const albums = await omni.searchProviderCollections(provider, 'album', '冬日花火', { limit: 20, offset: 0 });
+            const { items: [first] } = await omni.getCollectionTracks(albums.items[0], { limit: 1, offset: 0 });
+            await omni.playSongExternally(first);
+            emitFoliumEvent('playback.songChanged', { song: toFoliumSong(first) });
+
+            expect(context.resume).toHaveBeenCalledOnce();
+            expect(context.createMediaElementSource).not.toHaveBeenCalled();
+            expect(context.close).toHaveBeenCalledOnce();
+            expect(await omni.getExternalPlaybackStatus(first)).toMatchObject({ isPlaying: true, starting: false });
+            expect(omni.readExternalPlaybackFrequencyData(first, new Uint8Array(1024))).toBe(false);
+            if (resumeBehavior === 'rejects') {
+                expect(warn).toHaveBeenCalledWith(
+                    expect.stringContaining('[Fanjiao] Could not attach audio spectrum analyser'), resumeError,
+                );
+            }
+        } finally {
+            emitFoliumEvent('playback.songChanged', { song: null });
+            warn.mockRestore();
+            vi.unstubAllGlobals();
+        }
+    });
+
+    it('播放中挂起时回退频谱和播放状态，恢复失败时显式报错', async () => {
+        const context = new TestAudioContext();
+        context.state = 'running';
+        let completeResume!: () => void;
+        const pending = new Promise<void>(complete => { completeResume = complete; });
+        context.resume.mockReturnValueOnce(pending).mockRejectedValueOnce(new Error('Audio context could not resume'));
+        vi.stubGlobal('Audio', TestAudio);
+        vi.stubGlobal('AudioContext', function () { return context; });
+        try {
+            const albums = await omni.searchProviderCollections(provider, 'album', '冬日花火', { limit: 20, offset: 0 });
+            const { items: [first] } = await omni.getCollectionTracks(albums.items[0], { limit: 1, offset: 0 });
+            await omni.playSongExternally(first);
+            emitFoliumEvent('playback.songChanged', { song: toFoliumSong(first) });
+
+            const target = new Uint8Array(1024);
+            expect(omni.readExternalPlaybackFrequencyData(first, target)).toBe(true);
+            context.state = 'suspended';
+            expect(omni.readExternalPlaybackFrequencyData(first, target)).toBe(false);
+            expect(context.resume).not.toHaveBeenCalled();
+            context.dispatchEvent(new Event('statechange'));
+            context.dispatchEvent(new Event('statechange'));
+            expect(context.resume).toHaveBeenCalledOnce();
+            expect(await omni.getExternalPlaybackStatus(first)).toMatchObject({ isPlaying: false, starting: true });
+
+            context.setState('running');
+            completeResume();
+            expect(await omni.getExternalPlaybackStatus(first)).toMatchObject({ isPlaying: true, starting: false });
+            expect(omni.readExternalPlaybackFrequencyData(first, target)).toBe(true);
+
+            context.setState('suspended');
+            expect(context.resume).toHaveBeenCalledTimes(2);
+            await Promise.resolve();
+            await expect(omni.getExternalPlaybackStatus(first)).rejects.toMatchObject({ code: 'network' });
+            expect(context.analyser.disconnect).toHaveBeenCalledOnce();
+            expect(context.close).toHaveBeenCalledOnce();
+            expect(omni.readExternalPlaybackFrequencyData(first, target)).toBe(false);
+        } finally {
+            completeResume();
+            emitFoliumEvent('playback.songChanged', { song: null });
+            vi.unstubAllGlobals();
+        }
+    });
+
+    it('创建音频上下文失败时继续播放并报告频谱不可用', async () => {
+        function BrokenAudioContext() {
+            throw new Error('Audio context unavailable');
+        }
+        vi.stubGlobal('Audio', TestAudio);
+        vi.stubGlobal('AudioContext', BrokenAudioContext);
+        try {
+            const albums = await omni.searchProviderCollections(provider, 'album', '冬日花火', { limit: 20, offset: 0 });
+            const { items: [first] } = await omni.getCollectionTracks(albums.items[0], { limit: 1, offset: 0 });
+            await omni.playSongExternally(first);
+            emitFoliumEvent('playback.songChanged', { song: toFoliumSong(first) });
+
+            expect(await omni.getExternalPlaybackStatus(first)).toMatchObject({ mediaId: first.id, isPlaying: true });
+            expect(omni.readExternalPlaybackFrequencyData(first, new Uint8Array(1024))).toBe(false);
+        } finally {
+            emitFoliumEvent('playback.songChanged', { song: null });
+            vi.unstubAllGlobals();
+        }
+    });
 });
 
 describe('Bravais 继续听剧与首页推荐', () => {
@@ -471,6 +730,36 @@ describe('饭角听剧记录与断点续播', () => {
         const player = createFanjiaoPlayer(folium, request, history, () => enabled);
         return { history, player, toast };
     }
+
+    it.each(['timeout', 'resume'])('播放中恢复音频图一直挂起时，%s 后按原断点重开', async action => {
+        const context = new TestAudioContext();
+        context.state = 'running';
+        context.resume.mockReturnValue(new Promise<void>(() => {}));
+        const contexts = [context, new TestAudioContext()];
+        vi.stubGlobal('AudioContext', function () { return contexts.shift(); });
+        vi.stubGlobal('Audio', TestAudio);
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+        const { player } = playerFixture(false);
+        try {
+            await player.play(song, 12);
+            context.setState('suspended');
+            await expect(player.getStatus()).resolves.toMatchObject({ isPlaying: false, starting: true });
+            if (action === 'timeout') {
+                await vi.advanceTimersByTimeAsync(2500);
+                await expect(player.getStatus()).rejects.toMatchObject({ code: 'network' });
+                expect(context.close).toHaveBeenCalledOnce();
+            }
+            await player.resume();
+            expect(context.close).toHaveBeenCalledOnce();
+            await expect(player.getStatus()).resolves.toMatchObject({ isPlaying: true, starting: false, positionMs: 12000 });
+            expect(player.readFrequencyData(new Uint8Array(1024))).toBe(true);
+            expect(vi.getTimerCount()).toBe(0);
+        } finally {
+            player.dispose();
+            vi.useRealTimers();
+            vi.unstubAllGlobals();
+        }
+    });
 
     it.each([
         { position: 12, duration: 60, completed: false, enabled: true, start: 0, expected: 12 },

@@ -2,7 +2,7 @@
 
 # Folium API 参考
 
-当前契约版本：**Folium 2.4**。
+当前契约版本：**Folium 2.5**。
 
 本文列出模组能用到的全部公开类型，内容直接来自契约文件 [`src/mods/folium/contract.ts`](../../src/mods/folium/contract.ts)
 （client 入口）、[`src/mods/folium/sources/contract.ts`](../../src/mods/folium/sources/contract.ts)（音源）与 [`src/mods/folium/mainContract.ts`](../../src/mods/folium/mainContract.ts)（main 入口），
@@ -2874,6 +2874,7 @@ Folium 2: `playback.external@1`, a player of the source's own that the host driv
 | `setRepeatOne?()` | `(enabled: boolean): Promise<void>` | The player's own single-track repeat. |
 | `getStatus()` | `(song: FoliumSourceSong): Promise<FoliumSourceExternalStatus>` | The player's state now, from no cache. |
 | `isStatusForSong()` | `(song: FoliumSourceSong, status: FoliumSourceExternalStatus): boolean` | Whether the player's loaded track is `song`. Synchronous; asked twice a second. |
+| `readFrequencyData?()` | `(target: Uint8Array): boolean` | Fills `target` with the player's current 0..255 byte frequency spectrum (`fftSize = 2048` / 1024 bins) and returns true while live audio is sounding. Synchronous; asked every frame. |
 
 相关：[FoliumSourceSong](#foliumsourcesong) · [FoliumSourceExternalStatus](#foliumsourceexternalstatus)
 
@@ -2911,6 +2912,7 @@ interface FoliumSourceSurfacePlayback extends FoliumSourceExternalPlayback
 | `setRepeatOne?()` | `(enabled: boolean): Promise<void>` | 继承自 [FoliumSourceExternalPlayback](#foliumsourceexternalplayback)。The player's own single-track repeat. |
 | `getStatus()` | `(song: FoliumSourceSong): Promise<FoliumSourceExternalStatus>` | 继承自 [FoliumSourceExternalPlayback](#foliumsourceexternalplayback)。The player's state now, from no cache. |
 | `isStatusForSong()` | `(song: FoliumSourceSong, status: FoliumSourceExternalStatus): boolean` | 继承自 [FoliumSourceExternalPlayback](#foliumsourceexternalplayback)。Whether the player's loaded track is `song`. Synchronous; asked twice a second. |
+| `readFrequencyData?()` | `(target: Uint8Array): boolean` | 继承自 [FoliumSourceExternalPlayback](#foliumsourceexternalplayback)。Fills `target` with the player's current 0..255 byte frequency spectrum (`fftSize = 2048` / 1024 bins) and returns true while live audio is sounding. Synchronous; asked every frame. |
 
 相关：[FoliumSourceExternalPlayback](#foliumsourceexternalplayback) · [FoliumSourceSong](#foliumsourcesong) · [FoliumDisposer](#foliumdisposer)
 
@@ -4213,7 +4215,7 @@ Folium 2: `api.windows` of a source mod.
 The Folium version this host implements; mods read it at runtime as `folium.host.folium`.
 
 ```ts
-const FOLIUM_VERSION = Object.freeze({ major: 2, minor: 4 })
+const FOLIUM_VERSION = Object.freeze({ major: 2, minor: 5 })
 ```
 
 ### FoliumId

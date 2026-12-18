@@ -147,6 +147,34 @@ describe('the adapter: routeOf, itemKinds and two players', () => {
         expect(calls).toEqual(['external pause', 'external resume', 'external seek 5', 'surface volume 0.5']);
     });
 
+    it('reads the spectrum from the named song player or the most recently started player', async () => {
+        const calls: string[] = [];
+        const externalRead = vi.fn<(target: Uint8Array, song?: SongResult) => boolean>(() => true);
+        const surfaceRead = vi.fn<(target: Uint8Array, song?: SongResult) => boolean>(() => false);
+        const both = dispatchExternal(
+            kit(),
+            target => target.itemKind === 'video' ? 'surface' : 'external',
+            { ...player('external', calls), readFrequencyData: externalRead },
+            { ...player('surface', calls), readFrequencyData: surfaceRead },
+            'external',
+        );
+        const target = new Uint8Array(1024);
+        const audio = song('s');
+        const video = song('v', 'video');
+
+        await both.play(video, 0);
+        expect(both.readFrequencyData?.(target, audio)).toBe(true);
+        expect(externalRead).toHaveBeenCalledWith(target, audio);
+        expect(both.readFrequencyData?.(target)).toBe(false);
+        expect(surfaceRead).toHaveBeenLastCalledWith(target, undefined);
+
+        await both.play(audio, 0);
+        expect(both.readFrequencyData?.(target, video)).toBe(false);
+        expect(surfaceRead).toHaveBeenLastCalledWith(target, video);
+        expect(both.readFrequencyData?.(target)).toBe(true);
+        expect(externalRead).toHaveBeenLastCalledWith(target, undefined);
+    });
+
     it('pauses a start that another start in the other player overtook while it waited', async () => {
         const calls: string[] = [];
         let release: () => void = () => undefined;

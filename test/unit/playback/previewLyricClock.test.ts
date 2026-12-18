@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LyricData } from '@/types';
 import { PlayerState } from '@/types';
-import { currentTime, handoffLyricCurrentTime, lyricCurrentTime } from '@/stores/motionSignals';
+import { audioBands, audioPower, currentTime, handoffLyricCurrentTime, lyricCurrentTime } from '@/stores/motionSignals';
 import { setCurrentLineIndex } from '@/stores/usePlaybackStore';
 import { usePlaybackVisualizerBridge } from '@/components/app/playback/bridges/usePlaybackVisualizerBridge';
 import { buildObsBrowserSourceClock, resolveObsBrowserSourceClockTime } from '@/utils/obsBrowserSource';
@@ -11,6 +11,7 @@ import { buildObsBrowserSourceClock, resolveObsBrowserSourceClockTime } from '@/
 const env = vi.hoisted(() => ({
     externalSounding: false,
     externalPosition: 0,
+    readExternalFrequencyData: vi.fn<(target: Uint8Array) => boolean>(() => false),
     effects: [] as Array<() => unknown>,
     cleanup: [] as Array<() => void>,
     frame: null as FrameRequestCallback | null,
@@ -43,6 +44,7 @@ vi.mock('@/services/onlineMusic/omni', () => ({ omni: {
 vi.mock('@/services/onlineMusic/externalPlayback', () => ({
     isExternalPlaybackSounding: () => env.externalSounding,
     getExternalPosition: () => env.externalPosition,
+    readExternalFrequencyData: env.readExternalFrequencyData,
 }));
 vi.mock('@/hooks/useBeatFxTrack', () => ({ useBeatFxTrack: () => false }));
 vi.mock('@/services/beatFx/beatFxLive', () => ({ tickBeatFx: vi.fn() }));
@@ -93,6 +95,7 @@ const obs = (url: string, manualOffsetMs = 500) => buildObsBrowserSourceClock({
 beforeEach(() => {
     env.externalSounding = false;
     env.externalPosition = 0;
+    env.readExternalFrequencyData.mockReset();
     env.starts.clear(); env.version = 0;
     env.lookup.mockReset().mockImplementation(url => env.starts.get(url) ?? 0);
     env.effects = []; env.cleanup = []; env.subscriber = null;
@@ -144,6 +147,44 @@ describe('preview lyric clock consumers', () => {
         frame();
         expect(lyricCurrentTime.get()).toBe(1.5);
         env.externalSounding = false;
+    });
+
+    it('reads the external spectrum after announcement and returns to idle bands when it is unavailable', () => {
+        env.state.playbackRoute = 'external';
+        const spectrum = new Uint8Array(1024);
+        spectrum.fill(128, 0, 19);
+        spectrum.fill(200, 46, 163);
+        env.readExternalFrequencyData.mockImplementation(target => {
+            target.set(spectrum);
+            return true;
+        });
+        mount(pausedAudio(''));
+        frame();
+        expect(env.readExternalFrequencyData).not.toHaveBeenCalled();
+
+        env.externalSounding = true;
+        frame();
+        expect(audioBands.spectrum.get()).toEqual(spectrum);
+        expect(audioBands.vocal.get()).toBeCloseTo((200 / 255) ** 1.5 * 255);
+        expect(audioPower.get()).toBeCloseTo((128 / 255) ** 3 * 255);
+
+        const first = audioBands.spectrum.get();
+        spectrum[0] = 64;
+        frame();
+        expect(audioBands.spectrum.get()).not.toBe(first);
+        expect(first[0]).toBe(128);
+        expect(audioBands.spectrum.get()[0]).toBe(64);
+        frame();
+        expect(audioBands.spectrum.get()).toBe(first);
+        env.readExternalFrequencyData.mockReturnValue(false);
+        frame();
+        expect(audioBands.spectrum.get()).toEqual(new Uint8Array(0));
+        const idle = audioBands.spectrum.get();
+        frame();
+        expect(audioBands.spectrum.get()).toBe(idle);
+        expect(audioBands.vocal.get()).toBe(audioPower.get());
+        expect(audioPower.get()).toBeGreaterThanOrEqual(0);
+        expect(audioPower.get()).toBeLessThanOrEqual(40);
     });
 
     it.each(['file:///music/song.flac', 'blob:http://localhost/cached-song', 'https://navidrome.test/stream', ''])('leaves a non-preview source unchanged: %s', url => {

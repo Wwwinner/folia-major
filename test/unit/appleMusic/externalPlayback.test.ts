@@ -21,6 +21,7 @@ const omniMock = vi.hoisted(() => ({
         mediaId: '123', isPlaying: true, positionMs: 10000, durationMs: 200000, ended: false,
     })),
     isExternalPlaybackStatusForSong: vi.fn((_song: unknown, _status: ProviderExternalPlaybackStatus) => true),
+    readExternalPlaybackFrequencyData: vi.fn<(song: SongResult, target: Uint8Array) => boolean>(() => false),
     adoptExternalPlayback: vi.fn((_song: unknown) => {}),
     playsOnSurface: vi.fn(() => false),
 }));
@@ -65,6 +66,7 @@ describe('external playback route', () => {
         omniMock.setExternalPlaybackRepeatOne.mockReset().mockResolvedValue(undefined);
         omniMock.getExternalPlaybackStatus.mockReset().mockResolvedValue(status());
         omniMock.isExternalPlaybackStatusForSong.mockReset().mockReturnValue(true);
+        omniMock.readExternalPlaybackFrequencyData.mockReset().mockReturnValue(false);
         omniMock.adoptExternalPlayback.mockClear();
     });
 
@@ -107,6 +109,27 @@ describe('external playback route', () => {
         expect(usePlaybackStore.getState().playerState).toBe(PlayerState.PLAYING);
         await vi.advanceTimersByTimeAsync(500);
         expect(usePlaybackStore.getState().playerState).toBe(PlayerState.PLAYING);
+    });
+
+    it('reads live frequency data only after the playing song has been announced', async () => {
+        const target = new Uint8Array(1024);
+        omniMock.readExternalPlaybackFrequencyData.mockImplementation((_song, buffer) => {
+            buffer[0] = 180;
+            return true;
+        });
+        expect(engine.readExternalFrequencyData(target)).toBe(false);
+        await engine.beginExternalPlayback(song);
+        expect(engine.readExternalFrequencyData(target)).toBe(false);
+        expect(omniMock.readExternalPlaybackFrequencyData).not.toHaveBeenCalled();
+
+        engine.announceExternalPlayback();
+        expect(engine.readExternalFrequencyData(target)).toBe(true);
+        expect(omniMock.readExternalPlaybackFrequencyData).toHaveBeenCalledWith(song, target);
+        expect(target[0]).toBe(180);
+
+        engine.pauseExternalPlayback();
+        expect(engine.readExternalFrequencyData(target)).toBe(false);
+        expect(omniMock.readExternalPlaybackFrequencyData).toHaveBeenCalledTimes(1);
     });
 
     it('hands the player the app volume before the start, and muted as silence', async () => {

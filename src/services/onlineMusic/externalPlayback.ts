@@ -146,6 +146,12 @@ export const isExternalPaused = () => session ? !session.playing : false;
 /** The song the external player was told to play, or null. */
 export const getExternalSong = () => session?.song ?? null;
 
+/** Fills `target` with the active external player's live frequency spectrum; false when idle or unsupported. */
+export const readExternalFrequencyData = (target: Uint8Array): boolean => {
+    if (!isExternalPlaybackSounding() || !session || !session.playing || session.ended || session.handedOver) return false;
+    return omni.readExternalPlaybackFrequencyData(session.song, target);
+};
+
 /** Notified on every change the UI has to react to (state, end of track, a failed answer). */
 export const subscribeExternalPlayback = (listener: (event: ExternalPlaybackEvent) => void): (() => void) => {
     listeners.add(listener);

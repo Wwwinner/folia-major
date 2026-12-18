@@ -638,6 +638,8 @@ export interface FoliumSourceExternalPlayback {
     getStatus(song: FoliumSourceSong): Promise<FoliumSourceExternalStatus>;
     /** Whether the player's loaded track is `song`. Synchronous; asked twice a second. */
     isStatusForSong(song: FoliumSourceSong, status: FoliumSourceExternalStatus): boolean;
+    /** Fills `target` with the player's current 0..255 byte frequency spectrum (`fftSize = 2048` / 1024 bins) and returns true while live audio is sounding. Synchronous; asked every frame. */
+    readFrequencyData?(target: Uint8Array): boolean;
 }
 
 /**

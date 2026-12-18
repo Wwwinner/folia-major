@@ -81,7 +81,7 @@ afterEach(() => {
 });
 
 describe('the Folium version, two tracks (plan §9)', () => {
-    it('a folium 1 mod reads 1.10 and has nothing of Folium 2; a folium 2 mod reads 2.3 and has sources and i18n', () => {
+    it('keeps Folium 1 at 1.10 and exposes sources, i18n and openCollection only on the current Folium 2 host', () => {
         const one = createFoliumClientApi(mod({ folium: 1, kind: 'standard', sources: undefined }), clientApiOptions('main'));
         expect(one.host.folium).toEqual({ major: 1, minor: 10 });
         expect('playSongWithQueue' in one.playback).toBe(false);
@@ -96,7 +96,7 @@ describe('the Folium version, two tracks (plan §9)', () => {
         expect(typeof one.lyrics.parse).toBe('function');
         expect(typeof one.lyrics.getLines).toBe('function');
         const two = createFoliumClientApi(mod({ kind: 'standard', sources: undefined }), clientApiOptions('export'));
-        expect(two.host.folium).toEqual({ major: 2, minor: 4 });
+        expect(two.host.folium).toEqual({ major: 2, minor: 5 });
         expect(typeof two.playback.playSongWithQueue).toBe('function');
         expect(typeof two.ui.openCollection).toBe('function');
         expect(two.sources.supports('search', 1)).toBe(true);

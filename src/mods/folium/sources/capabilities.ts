@@ -37,11 +37,11 @@ export const FOLIUM_SOURCE_CAPABILITY_MEMBERS: Readonly<Record<FoliumStandardCap
     'playback.audio': ['getAudioSource', 'audioQualityLevels', 'audioQualityNotice', 'previewNotice', 'keepAudio', 'hasKeptAudio'],
     'playback.external': [
         'canPlay', 'prepareNext', 'isPrepared', 'play', 'adopt', 'pause', 'resume', 'seek', 'setVolume', 'setRepeatOne',
-        'getStatus', 'isStatusForSong',
+        'getStatus', 'isStatusForSong', 'readFrequencyData',
     ],
     'playback.surface': [
         'canPlay', 'prepareNext', 'isPrepared', 'play', 'adopt', 'pause', 'resume', 'seek', 'setVolume', 'setRepeatOne',
-        'getStatus', 'isStatusForSong', 'mount',
+        'getStatus', 'isStatusForSong', 'readFrequencyData', 'mount',
     ],
     reports: ['canReport', 'report'],
     lyrics: ['access', 'crossSource', 'getLyrics', 'prefersOwnWordByWord', 'getChorusRanges', 'getSearchAlias', 'getAlternateArtistName', 'getArtistAliases', 'songIdOf'],
