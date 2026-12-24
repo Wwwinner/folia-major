@@ -1,13 +1,16 @@
 import type { FoliumLogger, FoliumSourceSong, FoliumStorage } from '@folia/folium';
 import type { FanjiaoAlbum, FanjiaoAlbumMeta, FanjiaoHistoryEntry, FanjiaoRequest } from '../contracts';
+import {
+    EPISODE_LIMIT, MAX_HISTORY_BYTES, META_LIMIT, localSnapshot, mergeHistorySnapshots, pruneAlbumInherited,
+    pruneEntryInherited, rank, retain, snapshotChanges, SyncError,
+    type FanjiaoHistorySyncPayload,
+} from '../historySyncCodec';
+import { commitHistorySnapshot, HISTORY_KEY, META_KEY } from '../historyStorage';
 
 // 饭角模组的本地分集历史、删除记录与轻量专辑缓存。
-const HISTORY_KEY = 'episodeHistory';
-const META_KEY = 'albumMeta';
 const DEVICE_KEY = 'historyDeviceId';
-const EPISODE_LIMIT = 1000;
-const TOMBSTONE_LIMIT = 1000;
-const META_LIMIT = 2000;
+// mod-data.json 还保存设备标识和用户确认过的 S3 目标。
+const HISTORY_BUDGET = MAX_HISTORY_BYTES - 64 * 1024;
 const BACKFILL_ALBUM_LIMIT = 8;
 const BACKFILL_BUDGET = 1500;
 const BACKFILL_RETRY = 5 * 60_000;
@@ -19,6 +22,11 @@ interface HistoryOptions {
 }
 
 export interface FanjiaoHistory {
+    exportSnapshot(): Promise<FanjiaoHistorySyncPayload>;
+    mergeSnapshot(remote: FanjiaoHistorySyncPayload, options?: { notify?: boolean; signal?: AbortSignal }): Promise<{
+        changed: boolean;
+        merged: FanjiaoHistorySyncPayload;
+    }>;
     list(): Promise<readonly FanjiaoHistoryEntry[]>;
     getEntry(episodeId: string): Promise<FanjiaoHistoryEntry | undefined>;
     beginSession(): number;
@@ -36,7 +44,7 @@ export interface FanjiaoHistory {
     removeEpisode(episodeId: string): Promise<void>;
     removeEpisodes(episodeIds: readonly string[]): Promise<void>;
     removeAlbum(albumId: string): Promise<void>;
-    subscribe(listener: () => void): () => void;
+    subscribe(listener: () => void, options?: { localOnly?: boolean }): () => void;
 }
 
 export const needsAlbumMetaBackfill = (album?: FanjiaoAlbumMeta): boolean => (
@@ -76,23 +84,6 @@ export function formatHistoryTime(position: number): string {
     return `${hours}:${String(Math.floor(total / 60) % 60).padStart(2, '0')}:${seconds}`;
 }
 
-// Keep the newest dramas intact, with the newest episodes retained if one drama alone fills the limit.
-function retain(entries: readonly FanjiaoHistoryEntry[]): FanjiaoHistoryEntry[] {
-    const active = entries.filter(entry => entry.deletedAt === undefined).sort((a, b) => b.listenedAt - a.listenedAt);
-    const tombstones = entries.filter(entry => entry.deletedAt !== undefined)
-        .sort((a, b) => (b.deletedAt ?? 0) - (a.deletedAt ?? 0)).slice(0, TOMBSTONE_LIMIT);
-    if (active.length <= EPISODE_LIMIT) return [...active, ...tombstones];
-    const counts = new Map<string, number>();
-    for (const { albumId } of active) counts.set(albumId, (counts.get(albumId) ?? 0) + 1);
-    let remaining = active.length;
-    for (const [albumId, count] of [...counts].reverse()) {
-        if (remaining <= EPISODE_LIMIT || counts.size === 1) break;
-        counts.delete(albumId);
-        remaining -= count;
-    }
-    return [...active.filter(entry => counts.has(entry.albumId)).slice(0, EPISODE_LIMIT), ...tombstones];
-}
-
 const mergeCoverVariants = (
     previous?: FanjiaoAlbum['coverVariants'],
     incoming?: FanjiaoAlbum['coverVariants'],
@@ -119,7 +110,7 @@ export function createFanjiaoHistory(storage: FoliumStorage, log: FoliumLogger, 
     const manualEditEpoch = new Map<string, number>();
     const attempted = new Map<string, number>();
     const backfills = new Map<string, Promise<void>>();
-    const listeners = new Set<() => void>();
+    const listeners = new Map<() => void, boolean>();
     const loadEntries = async () => {
         if (entries) return entries;
         const stored = await storage.get<FanjiaoHistoryEntry[]>(HISTORY_KEY) ?? [];
@@ -132,9 +123,11 @@ export function createFanjiaoHistory(storage: FoliumStorage, log: FoliumLogger, 
         pending = result.then(() => {}, () => {});
         return result;
     };
-    const update = (work: () => Promise<boolean>) => read(async () => {
+    const snapshot = async () => localSnapshot(await loadEntries(), await loadAlbums());
+    const update = (work: () => Promise<boolean>, local = true) => read(async () => {
         if (!await work()) return;
-        for (const listener of listeners) {
+        for (const [listener, localOnly] of listeners) {
+            if (localOnly && !local) continue;
             try { listener(); }
             catch (error) { log.warn('[Fanjiao] Listening history subscriber failed', error); }
         }
@@ -147,7 +140,7 @@ export function createFanjiaoHistory(storage: FoliumStorage, log: FoliumLogger, 
     };
     const stamp = async () => {
         const updatedAt = Date.now();
-        const deviceName = (options.deviceName ? options.deviceName() : '').trim() || undefined;
+        const deviceName = options.deviceName?.().trim().slice(0, 128) || undefined;
         if (deviceId === undefined) deviceId = await storage.get<string>(DEVICE_KEY) ?? null;
         if (!deviceId && deviceName) {
             const id = crypto.randomUUID();
@@ -169,7 +162,7 @@ export function createFanjiaoHistory(storage: FoliumStorage, log: FoliumLogger, 
             if (old && old.name === name && old.studio === studio && old.coverUrl === coverUrl
                 && old.coverVariants?.square === coverVariants?.square && old.coverVariants?.portrait === coverVariants?.portrait
                 && old.coverVariants?.landscape === coverVariants?.landscape && old.updatedAt !== undefined) continue;
-            next.set(album.id, { id: album.id, name, studio, coverUrl, coverVariants, updatedAt });
+            next.set(album.id, pruneAlbumInherited({ id: album.id, name, studio, coverUrl, coverVariants, updatedAt }, old, album));
             changed = true;
         }
         if (!changed) return false;
@@ -187,7 +180,8 @@ export function createFanjiaoHistory(storage: FoliumStorage, log: FoliumLogger, 
             const matched = previous.filter(matches);
             if (!matched.length) return false;
             const fields = await stamp();
-            await saveEntries(previous.map(entry => matches(entry) ? { ...entry, ...fields, ...patch(entry) } : entry));
+            await saveEntries(previous.map(entry => matches(entry)
+                ? pruneEntryInherited({ ...entry, ...fields, ...patch(entry) }) : entry));
             for (const entry of matched) manualEditEpoch.set(entry.id, epoch);
             return true;
         }).catch((error: unknown) => {
@@ -204,6 +198,48 @@ export function createFanjiaoHistory(storage: FoliumStorage, log: FoliumLogger, 
         () => ({ position: 0, completed: false }),
     );
     const history: FanjiaoHistory = {
+        exportSnapshot: () => read(snapshot),
+        async mergeSnapshot(remote, { notify = true, signal } = {}) {
+            let merged!: FanjiaoHistorySyncPayload;
+            let changed = false;
+            await update(async () => {
+                const local = await snapshot();
+                signal?.throwIfAborted();
+                merged = mergeHistorySnapshots(local, remote);
+                const changes = snapshotChanges(local, merged);
+                if (!changes.entries && !changes.albums) return false;
+                const meta = Object.fromEntries(merged.albums.map(album => [album.id, album]));
+                const next = { [META_KEY]: meta, [HISTORY_KEY]: merged.entries };
+                if (new TextEncoder().encode(JSON.stringify(next, null, 2)).length > HISTORY_BUDGET) {
+                    throw new SyncError('historyTooLarge');
+                }
+                signal?.throwIfAborted();
+                // 主进程接手后，即使窗口停用也要等提交或回滚结束。
+                try {
+                    await (options.request
+                        ? options.request('commitHistorySnapshot', { payload: merged })
+                        : commitHistorySnapshot(storage, merged, (message, error) => log.warn(message, error)));
+                } catch (error) {
+                    entries = undefined;
+                    albums = undefined;
+                    throw error;
+                }
+                changed = true;
+                if (changes.albums) albums = new Map(Object.entries(meta));
+                if (changes.entries) {
+                    const previous = new Map(local.entries.map(entry => [entry.id, entry]));
+                    entries = [...merged.entries];
+                    for (const entry of entries) {
+                        const old = previous.get(entry.id);
+                        if (entry.deletedAt !== undefined && old?.deletedAt !== entry.deletedAt) {
+                            manualEditEpoch.delete(entry.id);
+                        }
+                    }
+                }
+                return true;
+            }, notify);
+            return { changed, merged };
+        },
         list: () => read(async () => (await loadEntries()).filter(entry => entry.deletedAt === undefined)),
         getEntry: id => read(async () => (await loadEntries()).find(entry => entry.id === id && entry.deletedAt === undefined)),
         beginSession: () => ++editEpoch,
@@ -275,13 +311,18 @@ export function createFanjiaoHistory(storage: FoliumStorage, log: FoliumLogger, 
                 if (!active && !done && position <= 0) return false;
                 if (active?.position === position && active.completed === done && active.duration === duration
                     && (startedAt === undefined || startedAt <= active.listenedAt)) return false;
-                const coverUrl = album.coverUrl || song.coverUrl || active?.coverUrl;
+                const incomingCover = album.coverUrl || song.coverUrl;
+                const coverUrl = incomingCover || active?.coverUrl;
                 const meta = (await loadAlbums()).get(album.id);
-                const entry: FanjiaoHistoryEntry = {
+                const entry = pruneEntryInherited({
                     ...active, ...await stamp(), id: song.id, albumId: album.id, albumTitle: album.name,
-                    title: song.title, coverUrl, studio: meta?.studio ?? active?.studio,
+                    title: song.title, coverUrl, studio: meta?.studio || active?.studio,
                     position, duration, completed: done, listenedAt,
-                };
+                    inherited: {
+                        coverUrl: !incomingCover && active?.coverUrl ? active.inherited?.coverUrl ?? rank(active) : undefined,
+                        studio: !meta?.studio && active?.studio ? active.inherited?.studio ?? rank(active) : undefined,
+                    },
+                });
                 await saveEntries([entry, ...previous.filter(item => item.id !== entry.id)]);
                 if (!meta || (!meta.coverUrl && coverUrl)) {
                     try { await saveAlbumMetadata([{ id: album.id, name: album.name, coverUrl }]); }
@@ -304,8 +345,8 @@ export function createFanjiaoHistory(storage: FoliumStorage, log: FoliumLogger, 
             const deletedAt = Date.now();
             return edit(entry => entry.albumId === albumId, () => ({ deletedAt }));
         },
-        subscribe(listener) {
-            listeners.add(listener);
+        subscribe(listener, { localOnly = false } = {}) {
+            listeners.set(listener, localOnly);
             return () => { listeners.delete(listener); };
         },
     };

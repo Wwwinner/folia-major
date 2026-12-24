@@ -1,4 +1,5 @@
 import type { FanjiaoAlbum, FanjiaoEpisode, FanjiaoStudio } from '../contracts';
+import { FANJIAO_ID } from '../contracts';
 import { number, text, type FanjiaoRecord } from './normalize';
 
 // sources/fanjiao/main/catalog.ts
@@ -7,7 +8,7 @@ import { number, text, type FanjiaoRecord } from './normalize';
 function optionalId(value: unknown): string | undefined {
     const id = typeof value === 'string' ? value
         : typeof value === 'number' && Number.isSafeInteger(value) ? String(value) : '';
-    return /^[1-9]\d{0,14}$/.test(id) ? id : undefined;
+    return FANJIAO_ID.test(id) ? id : undefined;
 }
 
 export function requireId(value: unknown): string {

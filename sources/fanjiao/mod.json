@@ -9,6 +9,7 @@
   "main": "index.cjs",
   "locales": "locales",
   "permissions": ["playback.control", "playback.queue"],
+  "secrets": ["s3AccessKeyId", "s3SecretAccessKey", "s3SessionToken"],
   "sources": [
     {
       "id": "fanjiao",

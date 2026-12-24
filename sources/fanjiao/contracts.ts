@@ -1,4 +1,5 @@
 import type { FoliumSourceCollection, FoliumSourceLyricsResult } from '@folia/folium';
+import type { FanjiaoHistorySyncPayload } from './historySyncCodec';
 
 // 饭角跨进程只传目录 DTO、字幕原文和本地媒体会话；不传上游媒体授权。
 export interface FanjiaoAlbum {
@@ -52,7 +53,20 @@ export interface FanjiaoPage<T> {
     nextOffset: number;
 }
 
+export interface S3Config {
+    endpoint: string;
+    bucket: string;
+    region?: string;
+    prefix?: string;
+    addressStyle?: 'auto' | 'path' | 'virtual-hosted';
+}
+
 export type FanjiaoParams = {
+    authorize?: boolean;
+    config?: S3Config;
+    payload?: FanjiaoHistorySyncPayload;
+    lastEtag?: string;
+    expectedEtag?: string | null;
     id?: string;
     limit?: number;
     offset?: number;
@@ -62,6 +76,12 @@ export type FanjiaoParams = {
 };
 
 export interface FanjiaoResponses {
+    commitHistorySnapshot: null;
+    s3SyncConfirm: null;
+    s3SyncTest: null;
+    s3SyncPull: { status: 'not-modified' } | { status: 'empty'; etag: null }
+        | { status: 'ok'; payload: FanjiaoHistorySyncPayload; etag: string | null };
+    s3SyncPush: { status: 'conflict' } | { status: 'ok'; etag: string | null };
     status: { configured: boolean };
     recommendations: FanjiaoRecommendation[];
     searchAlbums: FanjiaoPage<FanjiaoAlbum>;
@@ -77,11 +97,20 @@ export interface FanjiaoResponses {
     closeAudio: null;
 }
 
+export type HistorySyncError = 's3Missing' | 's3Unconfirmed' | 's3Invalid' | 's3Signature' | 's3BucketMissing' | 's3Redirect'
+    | 's3Unauthorized' | 's3Forbidden' | 's3Conflict' | 's3Failed' | 'historyInvalid' | 'historyTooLarge';
+
 export type FanjiaoRpcResponse<T> = { ok: true; data: T }
+    | { ok: false; code: 'history-sync'; reason: HistorySyncError }
     | { ok: false; code: 'not-configured' | 'not-playable' | 'network' | 'invalid'; message?: string };
 export type FanjiaoRequest = <K extends keyof FanjiaoResponses>(operation: K, params?: FanjiaoParams) => Promise<FanjiaoResponses[K]>;
 
+export type EntryRank = [number, number, number, number, number, number, string];
+
+export const FANJIAO_ID = /^[1-9]\d{0,14}$/;
+
 export interface FanjiaoHistoryEntry {
+    inherited?: Partial<Record<'studio' | 'coverUrl', EntryRank>>;
     id: string;
     albumId: string;
     title: string;
@@ -99,6 +128,7 @@ export interface FanjiaoHistoryEntry {
 }
 
 export interface FanjiaoAlbumMeta {
+    inherited?: Partial<Record<'studio' | 'coverUrl' | 'square' | 'portrait' | 'landscape', number>>;
     id: string;
     name: string;
     studio?: string;

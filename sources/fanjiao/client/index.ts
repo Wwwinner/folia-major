@@ -1,6 +1,7 @@
 import type { FoliumClientApi, FoliumCollection, FoliumLabel, FoliumSong } from '@folia/folium';
 import type { FanjiaoHistoryEntry } from '../contracts';
-import { createFanjiaoHistory, latestResume, resumePositionOf } from './history';
+import { createFanjiaoHistory, resumePositionOf } from './history';
+import { registerHistoryCommands } from './historyCommands';
 import { createFanjiaoPlayer } from './player';
 import { createFanjiaoRequest, createFanjiaoSource } from './provider';
 
@@ -49,22 +50,7 @@ export default function activate(folium: FoliumClientApi) {
     ));
     const { major, minor } = folium.host.folium;
     const supportsHistory = major > 2 || (major === 2 && minor >= 1);
-    const toggleAutoResume = supportsHistory ? folium.registries.commands.register({
-        id: 'toggle-auto-resume',
-        label: {
-            'zh-CN': '切换饭角自动断点续播', 'zh-TW': '切換飯角自動斷點續播', en: 'Toggle automatic resume for Fanjiao',
-            in: 'Aktifkan atau nonaktifkan lanjut otomatis Fanjiao', vi: 'Bật hoặc tắt tự động nghe tiếp trên Fanjiao',
-        },
-        run: () => settings.settings.set({ autoResume: settings.settings.get().autoResume === false }),
-    }) : undefined;
-    const continueCommand = supportsHistory ? folium.registries.commands.register({
-        id: 'continue-listening',
-        label: {
-            'zh-CN': '继续收听饭角', 'zh-TW': '繼續收聽飯角', en: 'Continue listening to Fanjiao',
-            in: 'Lanjutkan mendengarkan Fanjiao', vi: 'Tiếp tục nghe Fanjiao',
-        },
-        run: () => playHistory(async () => latestResume(await history.list())),
-    }) : undefined;
+    const stopHistoryCommands = supportsHistory && 'secrets' in folium ? registerHistoryCommands(folium, history, request) : undefined;
     const unsubscribe = folium.events.on('playback.songChanged', ({ song }) => {
         // The host also emits this for lyric and metadata updates to the displayed track.
         const nextKey = songKey(song);
@@ -170,8 +156,7 @@ export default function activate(folium: FoliumClientApi) {
         unsubscribe();
         player.dispose();
         historyBackfill.abort();
-        continueCommand?.unregister();
-        toggleAutoResume?.unregister();
+        stopHistoryCommands?.();
         settings.unregister();
         source.unregister();
     };

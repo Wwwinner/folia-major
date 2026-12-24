@@ -136,6 +136,11 @@ export const FORMAL_MODELS = [
         invariants: '时间线只接纳当前激活周期最新加载的记录与回填，停用或过期的加载不发布快照；所有等待结束后显示最后一次有效结果',
     },
     {
+        module: 'sources/fanjiao/client/historySync.ts',
+        model: 'test/formal/fanjiaoHistorySync.model.test.ts',
+        invariants: '同步单飞，冲突重拉并追赶本地编辑，失败后防抖；停用时渲染进程存储失效，主进程仍排空已受理的双键提交，写入失败回滚，队列交接和重启后快照完整',
+    },
+    {
         module: 'sources/fanjiao/client/history.ts',
         model: 'test/formal/fanjiaoHistory.model.test.ts',
         invariants: '历史写入按调用顺序串行落盘，手动编辑拦住该集旧会话的迟到进度，不影响同剧其他集；新会话可以重新记录；队列排空后内存和持久化记录一致',

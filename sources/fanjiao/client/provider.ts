@@ -4,6 +4,7 @@ import type {
     FanjiaoResponses, FanjiaoStudio,
 } from '../contracts';
 import { albumMetaOf, type FanjiaoHistory } from './history';
+import { SyncError } from '../historySyncCodec';
 import { createFanjiaoTimeline, historySongOf, type FanjiaoTimelineHandlers } from './historyTimeline';
 
 // 将饭角公开目录交给 Folium；媒体地址只由音源自己的播放器读取。
@@ -24,6 +25,7 @@ export function createFanjiaoRequest(folium: FoliumClientApi): FanjiaoRequest {
     return async <K extends keyof FanjiaoResponses>(operation: K, params = {}) => {
         const response = await folium.rpc.call<FanjiaoRpcResponse<FanjiaoResponses[K]>>('fanjiao', operation, params);
         if (response.ok) return response.data;
+        if (response.code === 'history-sync') throw new SyncError(response.reason);
         if (response.code === 'not-configured') {
             throw folium.sources.error('unavailable', folium.i18n.text('notConfigured'), { cause: response.code });
         }

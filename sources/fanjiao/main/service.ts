@@ -1,8 +1,12 @@
 import { randomBytes } from 'node:crypto';
+import type { FoliumStorage } from '@folia/folium';
 import type {
     FanjiaoAlbum, FanjiaoPage, FanjiaoParams, FanjiaoResponses, FanjiaoRpcResponse,
 } from '../contracts';
 import { albumDto, episodeDto, requireId, studioDto } from './catalog';
+import { parseSyncPayload, SyncError } from '../historySyncCodec';
+import { commitHistorySnapshot } from '../historyStorage';
+import type { createS3Sync } from './s3Sync';
 import { createFanjiaoClient, type FanjiaoClient, type FanjiaoFetch, type FanjiaoFetchInit } from './client';
 import { createEpisodeInfoCache, type EpisodeInfoCache } from './episodeInfoCache';
 import { record, type FanjiaoRecord } from './normalize';
@@ -24,6 +28,7 @@ type ErrorCode = 'unavailable' | 'not-playable' | 'invalid';
 const withCode = (message: string, code: ErrorCode): Error & { code: ErrorCode } => Object.assign(new Error(message), { code });
 
 const OPERATIONS: Record<keyof FanjiaoResponses, true> = {
+    s3SyncTest: true, s3SyncPull: true, s3SyncPush: true, s3SyncConfirm: true, commitHistorySnapshot: true,
     status: true, recommendations: true, searchAlbums: true, playlistAlbums: true, album: true,
     studio: true, studioAlbums: true,
     episodes: true, episode: true, lyrics: true, audioSource: true, hasAudio: true, closeAudio: true,
@@ -34,6 +39,8 @@ interface SessionEntry { session: FanjiaoPlaybackSession; audioId: string; touch
 interface AlbumEntry { value: FanjiaoAlbum; at: number }
 
 export interface FanjiaoServiceOptions {
+    storage?: FoliumStorage;
+    s3?: ReturnType<typeof createS3Sync>;
     secret?: string;
     now?: () => number;
     client?: FanjiaoClient;
@@ -51,6 +58,7 @@ export interface FanjiaoService {
     request(operation: string, params?: FanjiaoParams): Promise<unknown>;
     rpc(operation: unknown, params: unknown): Promise<FanjiaoRpcResponse<unknown>>;
     handleMedia(path: string): Promise<Response>;
+    beforeUnload(): Promise<void>;
     dispose(): void;
 }
 
@@ -68,6 +76,8 @@ export function createFanjiaoService(options: FanjiaoServiceOptions): FanjiaoSer
     const sessions = new Map<string, SessionEntry>();
     const albums = new Map<string, AlbumEntry>();
     let disposed = false;
+    let unloading = false;
+    let commits = Promise.resolve();
     const status = () => ({ configured: !!client && !disposed });
     const requireClient = (): EpisodeInfoCache => {
         if (disposed || !client) throw withCode('饭角尚未配置签名凭据', 'unavailable');
@@ -120,6 +130,22 @@ export function createFanjiaoService(options: FanjiaoServiceOptions): FanjiaoSer
         if (!isOperation(operation)) throw withCode('Unsupported Fanjiao operation', 'invalid');
         const name = operation;
         if (name === 'status') return status();
+        if (name === 'commitHistorySnapshot') {
+            const storage = options.storage;
+            if (!storage || disposed || unloading) throw new SyncError('historyInvalid');
+            const payload = parseSyncPayload(params.payload);
+            const commit = commits.then(() => commitHistorySnapshot(storage, payload, warn));
+            commits = commit.then(() => {}, () => {});
+            return commit;
+        }
+        if (name === 's3SyncTest' || name === 's3SyncPull' || name === 's3SyncPush' || name === 's3SyncConfirm') {
+            if (disposed || unloading || !options.s3 || !params.config) throw new SyncError('s3Missing');
+            const authorize = params.authorize === true;
+            if (name === 's3SyncConfirm') return options.s3.confirm(params.config);
+            if (name === 's3SyncTest') return options.s3.test(params.config, authorize);
+            if (name === 's3SyncPull') return options.s3.pull(params.config, params.lastEtag, authorize);
+            return options.s3.push(params.config, parseSyncPayload(params.payload), params.expectedEtag, authorize);
+        }
         if (name === 'closeAudio') return closeAudio(params);
         if (name === 'hasAudio') {
             prune();
@@ -210,6 +236,10 @@ export function createFanjiaoService(options: FanjiaoServiceOptions): FanjiaoSer
             const values = (params ?? {}) as FanjiaoParams;
             return { ok: true, data: await request(operation, values) };
         } catch (error: unknown) {
+            if (error instanceof SyncError) return { ok: false, code: 'history-sync', reason: error.reason };
+            if (operation === 's3SyncTest' || operation === 's3SyncPull' || operation === 's3SyncPush' || operation === 's3SyncConfirm') {
+                return { ok: false, code: 'history-sync', reason: 's3Failed' };
+            }
             const errorCode = error && typeof error === 'object' && 'code' in error ? error.code : undefined;
             const code = errorCode === 'not-playable' ? 'not-playable'
                 : errorCode === 'unavailable' ? 'not-configured'
@@ -255,9 +285,14 @@ export function createFanjiaoService(options: FanjiaoServiceOptions): FanjiaoSer
         request,
         rpc,
         handleMedia,
+        beforeUnload() {
+            unloading = true;
+            return commits;
+        },
         dispose: () => {
             if (disposed) return;
             disposed = true;
+            options.s3?.dispose();
             clearInterval(sweep);
             for (const { session } of sessions.values()) session.dispose();
             sessions.clear();

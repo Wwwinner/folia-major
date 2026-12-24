@@ -1,6 +1,7 @@
 import type { FoliumSourceMainApi } from '@folia/folium';
 import { fetchChromiumMedia } from './chromiumMediaFetch';
 import { readSigningSecret } from './credentials';
+import { createS3Sync } from './s3Sync';
 import { createFanjiaoService } from './service';
 
 // sources/fanjiao/main/index.ts
@@ -11,6 +12,8 @@ import { createFanjiaoService } from './service';
 export default function activate(api: FoliumSourceMainApi): void {
     const service = createFanjiaoService({
         secret: readSigningSecret(),
+        storage: api.storage,
+        s3: createS3Sync(api.secrets, api.storage),
         mediaUrl: rest => api.media.url('stream', rest),
         fetch: (url, init) => api.net.fetch(url, init),
         // Chromium 的字节流适配器保留在媒体下载上：字幕响应头可能含非 Latin 文件名。
@@ -21,6 +24,9 @@ export default function activate(api: FoliumSourceMainApi): void {
     api.media.serve('stream', request => service.handleMedia(request.path));
     api.rpc.handle('fanjiao', (operation, params) => service.rpc(operation, params));
     // 停用、重载或退出时释放所有媒体会话；dispose 可以重复调用，晚到的异步答案不会再留下会话。
-    api.onBeforeUnload(() => service.dispose());
+    api.onBeforeUnload(async () => {
+        await service.beforeUnload();
+        service.dispose();
+    });
     api.onDispose(() => service.dispose());
 }

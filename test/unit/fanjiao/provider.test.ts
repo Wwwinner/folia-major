@@ -21,6 +21,7 @@ import type { FoliumSourceSong } from '@/mods/folium/sources/contract';
 import type { FanjiaoAlbum, FanjiaoEpisode, FanjiaoHistoryEntry, FanjiaoParams, FanjiaoPlaylist, FanjiaoRequest, FanjiaoResponses, FanjiaoRpcResponse, FanjiaoStudio } from '../../../sources/fanjiao/contracts';
 import activate from '../../../sources/fanjiao/client/index';
 import { createFanjiaoHistory } from '../../../sources/fanjiao/client/history';
+import { createFanjiaoService } from '../../../sources/fanjiao/main/service';
 import { createFanjiaoPlayer } from '../../../sources/fanjiao/client/player';
 import { setBuiltinSourceRpc } from '../helpers/builtinSources';
 import { clientApiOptions } from '../mod-system/clientApiOptions';
@@ -29,6 +30,7 @@ import { clientApiOptions } from '../mod-system/clientApiOptions';
 const modStorage = vi.hoisted(() => new Map<string, unknown>());
 vi.mock('@/mods/ipc', async importOriginal => ({
     ...await importOriginal<typeof ModIpc>(),
+    invokeModSecrets: async () => ({ ok: true }),
     invokeModStorage: async (id: string, operation: string, key: string, value: unknown) => {
         const address = `${id}:${key}`;
         if (operation === 'set') modStorage.set(address, structuredClone(value));
@@ -641,9 +643,99 @@ function historyTestApi(minor: number) {
     return { id, folium, register, unregister, toast, changed };
 }
 
+function resumeCatalog(id: string, saved: FanjiaoHistoryEntry[]) {
+    const queue = saved.map(({ id: episodeId, title }) => ({ id: episodeId, title, artist: '', album: album.name, source: id, ref: episodeId }));
+    const resolveCollection = vi.fn<FoliumClientApi['omni']['resolveCollection']>().mockResolvedValue({
+        kind: 'album', source: id, id: album.id, name: album.name, artist: album.author,
+        coverUrl: null, description: null, trackCount: queue.length, albumCount: null, publishedAt: null,
+        publisher: studio.name, publisherId: studio.id, ref: 'album-ref',
+    });
+    const getTracks = vi.fn<FoliumClientApi['omni']['getTracks']>().mockResolvedValue({ items: queue, nextCursor: null, total: queue.length });
+    return { queue, resolveCollection, getTracks };
+}
+
 describe('饭角启动与续播事件', () => {
-    it('签名查询未返回时默认可用，确认签名缺失后时间线仍可读、续播命令提示配置', async () => {
+    it('切换目标后旧连接测试晚到不会弹出成功提示', async () => {
+        const { id, folium, toast } = historyTestApi(2);
+        let release!: () => void;
+        const waiting = new Promise<void>(resolve => { release = resolve; });
+        const rpc = async (_name: string, operation: string, params: FanjiaoParams) => {
+            if (operation === 'status') return { ok: true, data: { configured: false } };
+            if (params.config?.bucket === 'first') await waiting;
+            return { ok: true, data: null };
+        };
+        const dispose = activate({ ...folium, rpc: { ...folium.rpc, call: rpc as FoliumClientApi['rpc']['call'] } });
+        const settings = settingsSectionsRegistry.get(id + ':s3-sync')!.def.access;
+        const run = () => commandsRegistry.get(id + ':test-s3-sync')!.def.def.run({ values: {} });
+        try {
+            settings.set({ s3Endpoint: 'https://demo.test', s3Bucket: 'first' });
+            const pending = run();
+            settings.set({ s3Bucket: 'second' });
+            await run();
+            expect(toast).toHaveBeenCalledExactlyOnceWith('s3Connected', { type: 'success' });
+            release();
+            await pending;
+            expect(toast).toHaveBeenCalledOnce();
+        } finally {
+            settings.reset();
+            dispose();
+        }
+    });
+
+    it('无饭角凭据时可测试连接与手动同步，卸载清理命令和设置', async () => {
+        const { id, folium, toast } = historyTestApi(2);
+        const snapshot = { version: 1, exportedAt: 1, albums: [], entries: [{
+            id: '42', albumId: '7', albumTitle: '剧', title: '集', duration: 90, listenedAt: 1, position: 30, completed: false,
+        }] };
+        const service = createFanjiaoService({ storage: folium.storage, mediaUrl: path => path });
+        const rpc = vi.fn(async (_name: string, operation: string, params: FanjiaoParams) => {
+            expect(Object.keys(params)).not.toContain('s3SecretAccessKey');
+            if (operation === 'commitHistorySnapshot') return service.rpc(operation, params);
+            if (operation === 'status') return { ok: true, data: { configured: false } };
+            if (operation === 's3SyncPull') return { ok: true, data: { status: 'ok', etag: '"v1"', payload: snapshot } };
+            return { ok: true, data: null };
+        });
+        const dispose = activate({ ...folium, rpc: { ...folium.rpc, call: rpc as FoliumClientApi['rpc']['call'] } });
+        const settings = settingsSectionsRegistry.get(id + ':s3-sync')!.def.access;
+        const run = (name: string) => commandsRegistry.get(id + ':' + name)!.def.def.run({ values: {} });
+        try {
+            expect(settings.get()).toEqual({ s3Endpoint: '', s3Bucket: '', s3Enabled: false, s3Region: 'auto',
+                s3Prefix: 'fanjiao-sync', s3AddressStyle: 'auto' });
+            await run('sync-history-now');
+            expect(toast).toHaveBeenCalledWith('s3Missing', { type: 'error' });
+            settings.set({ s3Endpoint: 'https://demo.test', s3Bucket: 'demo' });
+            await run('test-s3-sync');
+            expect(toast).toHaveBeenCalledWith('s3Connected', { type: 'success' });
+            await run('sync-history-now');
+            expect(await folium.storage.get('episodeHistory')).toEqual(snapshot.entries);
+            expect(toast).toHaveBeenCalledWith('s3Synced', { type: 'success' });
+            expect(rpc.mock.calls.filter(call => ['s3SyncTest', 's3SyncPull'].includes(call[1]))
+                .map(call => call[2].authorize)).toEqual([true, true]);
+            expect(rpc.mock.calls.find(call => call[1] === 's3SyncPull')?.[2].config).toEqual({
+                endpoint: 'https://demo.test', bucket: 'demo', region: 'auto', prefix: 'fanjiao-sync', addressStyle: 'auto',
+            });
+            await run('sync-history-now');
+            expect(toast).toHaveBeenCalledWith('s3Current', { type: 'info' });
+            settings.set({ s3Enabled: true });
+            expect(settings.get().s3Enabled).toBe(true);
+        } finally {
+            settings.reset();
+            dispose();
+            service.dispose();
+            await folium.storage.delete('episodeHistory');
+            await folium.storage.delete('albumMeta');
+        }
+        expect(settingsSectionsRegistry.get(id + ':s3-sync')).toBeNull();
+    });
+
+    it('签名查询未返回时默认可用，确认签名缺失后时间线仍可读、点击续播提示配置', async () => {
         const { id, folium, register, toast, changed } = historyTestApi(2);
+        const saved = [{
+            id: '103', title: 'First', albumId: album.id, albumTitle: album.name, position: 12, duration: 60, completed: false, listenedAt: 100,
+        }];
+        await folium.storage.set('episodeHistory', saved);
+        const { resolveCollection, getTracks } = resumeCatalog(id, saved);
+        const playSongWithQueue = vi.fn<FoliumClientApi['playback']['playSongWithQueue']>().mockResolvedValue(true);
         type StatusResponse = FanjiaoRpcResponse<FanjiaoResponses['status']>;
         let resolveStatus!: (response: StatusResponse) => void;
         const status = new Promise<StatusResponse>(resolve => { resolveStatus = resolve; });
@@ -654,7 +746,8 @@ describe('饭角启动与续播事件', () => {
                 operation !== 'status' ? { ok: false, code: 'not-configured' }
                     : ready ? { ok: true, data: { configured: true } } : await status
             ) as T },
-            playback: { ...folium.playback, getQueue: () => ({ items: [], length: 0, currentIndex: -1, kind: 'queue', version: 'queue-v1' }) },
+            omni: { ...folium.omni, resolveCollection, getTracks },
+            playback: { ...folium.playback, playSongWithQueue, getQueue: () => ({ items: [], length: 0, currentIndex: -1, kind: 'queue', version: 'queue-v1' }) },
         });
         try {
             const [[source]] = register.mock.calls;
@@ -668,16 +761,18 @@ describe('饭角启动与续播事件', () => {
             resolveStatus({ ok: true, data: { configured: false } });
             await vi.waitFor(() => expect(source.describeFailure?.('collection', failure)).toEqual({ case: 'not-configured', message: 'notConfigured' }));
             expect(source.getAvailability?.()).toMatchObject({ configured: false, reason: 'not-configured' });
-            const command = commandsRegistry.get(`${id}:continue-listening`);
-            await command?.def.def.run({ values: {} });
+            const timeline = capabilities['timeline@1']!;
+            await timeline.onOpenItem!('episode:103');
             expect(toast).toHaveBeenCalledExactlyOnceWith('notConfigured', { type: 'error' });
             expect(changed).toHaveBeenCalledOnce();
             ready = true;
-            await command?.def.def.run({ values: {} });
+            await timeline.onOpenItem!('episode:103');
+            expect(playSongWithQueue).toHaveBeenCalledOnce();
             expect(source.getAvailability?.()).toEqual({ configured: true });
             expect(changed).toHaveBeenCalledTimes(2);
         } finally {
             dispose();
+            await folium.storage.delete('episodeHistory');
         }
     });
 
@@ -914,19 +1009,13 @@ describe('饭角听剧记录与断点续播', () => {
         }
     });
 
-    it.each([0, 2])('在 Folium 2.%i 保留历史设置和受版本约束的续播命令', async minor => {
-        const { id, folium, unregister, changed } = historyTestApi(minor);
+    it.each([0, 1, 2])('在 Folium 2.%i 保留历史设置和时间线续播，按版本注册 S3 命令', async minor => {
+        const { id, folium, register, unregister, changed } = historyTestApi(minor);
         const saved: FanjiaoHistoryEntry[] = [
             { id: '103', title: 'First', albumId: album.id, albumTitle: album.name, position: 12, duration: 60, completed: false, listenedAt: 100 },
             { id: '99', title: 'Second', albumId: album.id, albumTitle: album.name, position: 60, duration: 60, completed: true, listenedAt: 200 },
         ];
-        const queue = saved.map(({ id: episodeId, title }) => ({ id: episodeId, title, artist: '', album: album.name, source: id, ref: episodeId }));
-        const resolveCollection = vi.fn<FoliumClientApi['omni']['resolveCollection']>().mockResolvedValue({
-            kind: 'album', source: id, id: album.id, name: album.name, artist: album.author,
-            coverUrl: null, description: null, trackCount: 2, albumCount: null, publishedAt: null,
-            publisher: studio.name, publisherId: studio.id, ref: 'album-ref',
-        });
-        const getTracks = vi.fn<FoliumClientApi['omni']['getTracks']>().mockResolvedValue({ items: queue, nextCursor: null, total: 2 });
+        const { queue, resolveCollection, getTracks } = resumeCatalog(id, saved);
         const playSongWithQueue = vi.fn<FoliumClientApi['playback']['playSongWithQueue']>().mockResolvedValue(true);
         await folium.storage.set('episodeHistory', saved);
         const dispose = activate({
@@ -938,29 +1027,16 @@ describe('饭角听剧记录与断点续播', () => {
             },
         });
         const tabId = `${id}:history`;
-        const commandId = `${id}:continue-listening`;
-        const toggleId = `${id}:toggle-auto-resume`;
+        const commandNames = () => commandsRegistry.list().filter(item => item.modId === id).map(item => item.name).sort();
         const settingsId = `${id}:history-settings`;
         const settings = settingsSectionsRegistry.get(settingsId)?.def.access;
         try {
             expect(homeTabsRegistry.get(tabId)).toBeNull();
-            expect(commandsRegistry.get(`${id}:open-history`)).toBeNull();
+            expect(commandNames()).toEqual(minor === 0 ? [] : ['sync-history-now', 'test-s3-sync']);
             expect(settings?.get()).toMatchObject({ autoResume: true, deviceName: '' });
             settings?.set({ autoResume: false, deviceName: '书房' });
             expect(settings?.get()).toMatchObject({ autoResume: false, deviceName: '书房' });
-            const command = commandsRegistry.get(commandId);
-            const toggle = commandsRegistry.get(toggleId);
-            if (minor === 0) {
-                expect(command).toBeNull();
-                expect(toggle).toBeNull();
-                return;
-            }
-            await toggle?.def.def.run({ values: {} });
-            expect(settings?.get()).toMatchObject({ autoResume: true, deviceName: '书房' });
-            await toggle?.def.def.run({ values: {} });
-            expect(settings?.get()).toMatchObject({ autoResume: false, deviceName: '书房' });
-            expect(command).not.toBeNull();
-            await command?.def.def.run({ values: {} });
+            await register.mock.calls[0][0].capabilities['timeline@1']!.onOpenItem!('episode:103');
             expect(resolveCollection).toHaveBeenCalledExactlyOnceWith({ source: id, kind: 'album', id: album.id });
             expect(playSongWithQueue).toHaveBeenCalledExactlyOnceWith(queue[0], { queue, expectedVersion: 'queue-v1', startAtSec: 12 });
             expect(changed).not.toHaveBeenCalled();
@@ -968,8 +1044,7 @@ describe('饭角听剧记录与断点续播', () => {
             settings?.reset();
             dispose();
             await folium.storage.delete('episodeHistory');
-            expect(commandsRegistry.get(commandId)).toBeNull();
-            expect(commandsRegistry.get(toggleId)).toBeNull();
+            expect(commandNames()).toEqual([]);
             expect(settingsSectionsRegistry.get(settingsId)).toBeNull();
             expect(unregister).toHaveBeenCalledOnce();
         }
